@@ -1,7 +1,7 @@
 # AI Sharc — What we need from Shopping Agents
 
 **Date:** 2026-11-28 — Rev 11 (Spec v2.14) — draft for Tim's approval
-**Rev 11 (2026-11-28) (Spec v2.14) — draft for Tim's approval:** Supersedes Rev 10 (2026-11-24, released to Drive only; its only change was 22 Items and Field Mapping Rev 6). Read with Field Mapping for Shopping Agents Rev 7, Licensed Home Trade Field Mapping Rev 16 and Shopping Agent Observation Design Rev 19. Roles brought into line with Spec v2.14 §3 "Who does what": Shopping Agents answer shopping queries only and no longer perform, score or grade the AI Sharc Audit — Claude, as AI Sharc's orchestrator, runs and scores every audit; Muse runs shopping queries as described in the Shopping Agent Documents folder and supplies Meta place records as a data feed; MUSE-SPARK observation is run by Claude through the Meta Model API. Former §3 (The AI Sharc Audit, with §3.1 to §3.3) removed and replaced by a short §3 on what happens with the answer. §2 task text follows Shopping Query Prompt v1 ("Find all [trade] firms whose service area includes [town], TX [ZIP] for [service] and compare the firms you find", then the agent's ranking line and the matching follow-up) with the service wording for the four trades (Spec v2.14 §3); the Rev 8 note that no run had used the wording is replaced by the earlier wordings kept on earlier runs. §1: four trades, 27 Items, grades A to D (Grade F retired; the statement that a firm is F removed); closed firms are still not audited. §4: the Field Mapping for Shopping Agents no longer accompanies this overview; Shopping Query Prompt v1 does. No change to the neutral, no-context shopping-query rules.
+**Rev 11 (2026-11-28) (Spec v2.14) — draft for Tim's approval:** Supersedes Rev 10 (2026-11-24, released to Drive only; its only change was 22 Items and Field Mapping Rev 6). Read with Licensed Home Trade Field Mapping Rev 16 and Shopping Agent Observation Design Rev 19. Decided by Tim 2026-11-28: (1) agent audits are retired — the official AI Sharc Audit is the harness audit run by Claude, and Shopping Agents answer shopping queries only; (2) the Field Mapping for Shopping Agents is retired. Roles brought into line with Spec v2.14 §3 "Who does what": Claude, as AI Sharc's orchestrator, runs and scores the harness audit; Muse runs shopping queries as described in the Shopping Agent Documents folder and supplies Meta place records as a data feed; MUSE-SPARK observation is run by Claude through the Meta Model API. Former §3 (The AI Sharc Audit, with §3.1 to §3.3) removed and replaced by a short §3 on what happens with the answer. §2 task text follows Shopping Query Prompt v1 ("Find all [trade] firms whose service area includes [town], TX [ZIP] for [service] and compare the firms you find", then the agent's ranking line and the matching follow-up) with the service wording for the four trades (Spec v2.14 §3); the Rev 8 note that no run had used the wording is replaced by the earlier wordings kept on earlier runs. §1: four trades, 27 Items, grades A to D (Grade F retired; the statement that a firm is F removed); closed firms are still not audited. §4: the Field Mapping for Shopping Agents (retired) is no longer listed; Shopping Query Prompt v1 accompanies this overview. No change to the neutral, no-context shopping-query rules.
 **Rev 9 (2026-11-22) (Spec v2.13):** §1 grade sentence — F now applies only when the firm's website is unreachable on the firm's side; a firm that is closed (permanently or temporarily) is not audited and gets no Report Card or grade (decided by Tim 2026-11-22). No other change.
 **Rev 8 (2026-11-21) (Spec v2.10):** §2 task text now names the service area — "Find a [service] firm whose service area includes [town], TX [ZIP] for …" — instead of the town, so the comparison covers the firms that serve the ZIP, not only the firms located in it (wording decided by Tim 2026-11-21). No shopping query has been run with this wording yet (as of 2026-11-21). No other change.
 **Rev 7 (2026-11-19) (Spec v2.9):** §3.2 first two bullets aligned with Specification §4.3 rule 2 — a result that cannot be tied to a source is Not accessible, not Missing; Missing requires citing the page where the fact should appear. Accompanies Field Mapping for Shopping Agents Rev 4 (2026-11-19). No other change.
@@ -15,13 +15,13 @@ AI Sharc produces the AI Shopping Health Audit Report Card. We audit local servi
 
 A Report Card grades a firm on 27 Items in 7 Categories (Reputation, Area Coverage, Credentials and Trust, Pricing and Warranty, Hours and Active Status, Identity and Contact, Machine Readability), worth 100 points in total. Grades run A–D by points; in some cases, such as a website that cannot be read for a reason on the firm's side, the grade is capped at D. A firm that is closed, permanently or temporarily, is not audited and gets no Report Card or grade. The grade is what a firm can control, and a firm also controls access to its own site, by keeping it reachable and readable. Where a firm appears in a shopping result is separate context, never a permanent rank and never something that overrules the grade.
 
-We need Shopping Agents to do one thing for us: answer the shopping query. Shopping Agents do not perform, score or grade the AI Sharc Audit, and do not grade firms. AI Sharc runs and scores every audit itself.
+We need Shopping Agents to do one thing for us: answer the shopping query. The official AI Sharc Audit is the harness audit, which Claude, AI Sharc's orchestrator, runs and scores.
 
 | Who | Does |
 |---|---|
-| Muse | Runs shopping queries as described in the Shopping Agent Documents folder. Supplies Meta place records as a data feed. Does not score audits. |
+| Muse | Runs shopping queries as described in the Shopping Agent Documents folder. Supplies Meta place records as a data feed. |
 | Other Shopping Agents (ChatGPT, meta.ai, the APIs) | Answer shopping queries only. |
-| Claude, AI Sharc's orchestrator | Directs the runs, runs and scores every AI Sharc Audit, and builds the Report Cards. Also runs the MUSE-SPARK observation, through the Meta Model API. |
+| Claude, AI Sharc's orchestrator | Directs the runs, runs and scores the harness audit (the official AI Sharc Audit), and builds the Report Cards. Also runs the MUSE-SPARK observation, through the Meta Model API. |
 | Tim | Approves every change to the governing documents, including this overview. |
 
 ## 2. The shopping query
@@ -79,7 +79,7 @@ AI Sharc records, from your answer, which firms you named and in what order, and
 
 AI Sharc's orchestrator loads your answer, matches each firm you named to AI Sharc's central firm list, and records where each firm appeared in your comparison. That position is the firm's shopping position in that run: it is context, not the grade.
 
-A firm the shopping query names enters the audit universe and is queued for an AI Sharc Audit, which AI Sharc runs and scores itself from public evidence; a closed firm is not audited. A firm in the universe the shopping query never names is the invisibility signal: it was not found. That is why the shopping query stays separate from the audit — the first shows what a shopper actually finds, the second checks what the firm publishes.
+A firm the shopping query names enters the audit universe and is queued for the harness audit, which Claude runs and scores from public evidence; a closed firm is not audited. A firm in the universe the shopping query never names is the invisibility signal: it was not found. That is why the shopping query stays separate from the audit — the first shows what a shopper actually finds, the second checks what the firm publishes.
 
 Do not share this overview or Shopping Query Prompt v1 with a firm or outside party.
 
@@ -90,7 +90,7 @@ The agent-facing documents are:
 - **This overview** — what we need you to do.
 - **AI Sharc Shopping Query Prompt v1** — the exact task wording, the ranking line and follow-up for each agent, the session rules, and where and how to save each answer.
 
-Shopping Agents no longer perform the AI Sharc Audit, so the Field Mapping for Shopping Agents (the audit rubric) is not sent with this overview. We do not send the full AI Sharc Audit Specification (it carries commercial terms and internal reasoning) or the Observation Design (it governs how AI Sharc runs observations and is internal to AI Sharc).
+We do not send the full AI Sharc Audit Specification (it carries commercial terms and internal reasoning) or the Observation Design (it governs how AI Sharc runs observations and is internal to AI Sharc).
 
 ## 5. Next step
 
