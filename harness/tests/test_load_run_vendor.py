@@ -30,6 +30,20 @@ sys.path.insert(0, str(HARNESS_DIR))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(HARNESS_DIR.parent / "aisharc-audit-db"))
 
+# These tests cover the legacy SQLite loader load_run.py (spec 2.1-2.6, 36
+# rows), which needs the aisharc-audit-db schema builder
+# (build_aisharc_db_v2), not part of this repository; the tests could not
+# be collected before Spec v2.14 either. The engine now scores v2.14 (48
+# rows), which load_run.py does not accept; audits load into Supabase
+# through loader/build_bundle.py (see loader/tests). Skipped, not deleted.
+try:
+    import build_aisharc_db_v2  # noqa: F401
+except ImportError:  # pragma: no cover - depends on the environment
+    raise unittest.SkipTest("build_aisharc_db_v2 (aisharc-audit-db) not available; "
+                            "legacy SQLite loader tests skipped")
+raise unittest.SkipTest("legacy load_run.py accepts spec 2.1-2.6 only; the engine "
+                        "scores Spec v2.14 (48 rows) — see loader/build_bundle.py")
+
 import run_audit
 from aisharc_harness.rules.engine import load_definitions, score_audit
 from load_run import load_allocation, load_firm, validate_audit_data

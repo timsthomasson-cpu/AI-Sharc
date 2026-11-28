@@ -5,9 +5,17 @@ Usage: build_bundle.py <run_dir> <out.json>
   <run_dir> holds, per audit, <prefix>__audit-data.json, __summary.json and __delivery-check.json
   (any folder layout; files are found by name).
 
-Checks (Spec v2.9 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
-offset equal to the filename timestamp, vendor/product/spec_version present, 36 rows (7/21/8),
-controlled vocabulary, a source URL on every Item row except Not accessible / Not completed.
+Checks (Spec v2.14 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
+offset equal to the filename timestamp, vendor/product/spec_version present, the row counts for the
+file's spec_version, controlled vocabulary, a source URL on every Item row except Not accessible /
+Not completed.
+  * spec_version '2.14' (new audits): 48 rows (7 Category result / 27 Item / 14 Ranking Suggestion),
+    and the run block carries no_readable_website (boolean), access_reason (the Inability to Access
+    Website Reason when no_readable_website is true, otherwise null) and identity_not_confirmed
+    (boolean).
+  * spec_version '2.1' to '2.6' (historical test data, Spec §13): 36 rows (7/21/8), accepted as
+    before; they are marked historical in the bundle and are never graded or ranked.
+  * any other spec_version is rejected (its row counts are not defined).
 A file that fails any check is rejected and reported; it is not put in the bundle.
 """
 import hashlib, json, pathlib, re, sys
@@ -23,8 +31,38 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("populates", "Populates")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
+CURRENT_VERSION = "2.14"
+HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
+ROW_COUNTS = {CURRENT_VERSION: (48, {"Category result": 7, "Item": 27, "Ranking Suggestion": 14})}
+ROW_COUNTS.update({v: (36, {"Category result": 7, "Item": 21, "Ranking Suggestion": 8}) for v in HISTORICAL_VERSIONS})
+# Inability to Access Website Reasons that put a firm under the No readable website rule (Spec v2.14 §5).
+NO_READABLE_WEBSITE_REASONS = {"NO-WEBSITE", "CERT-INVALID", "PARKED", "DEAD", "SUSPENDED", "WRONG-CONTENT",
+                               "BLOCKED", "JS-ONLY"}
+SERVICE_TYPES = {"residential", "commercial", "both", "not_set"}
+
+
 def compact(ts):
     return ts[:10].replace('-', '') + 'T' + ts[11:19].replace(':', '') + ts[19:].replace(':', '')
+
+
+def check_run_v214(r):
+    """The Spec v2.14 §13 run-block fields."""
+    p = []
+    for k in ("no_readable_website", "identity_not_confirmed"):
+        if not isinstance(r.get(k), bool):
+            p.append(f"run.{k} missing or not a boolean")
+    if "access_reason" not in r:
+        p.append("run.access_reason missing (null when no_readable_website is false)")
+    elif r.get("no_readable_website") is True and r.get("access_reason") not in NO_READABLE_WEBSITE_REASONS:
+        p.append(f"run.access_reason {r.get('access_reason')!r} is not a firm-side Inability to Access Website "
+                 f"Reason, but no_readable_website is true")
+    elif r.get("no_readable_website") is False and r.get("access_reason") is not None:
+        p.append(f"run.access_reason {r.get('access_reason')!r} given but no_readable_website is false")
+    st = r.get("service_type")
+    if st is not None and st not in SERVICE_TYPES:
+        p.append(f"run.service_type {st!r} not one of {sorted(SERVICE_TYPES)}")
+    return p
+
 
 def check(path, d):
     p, m = [], PAT.match(path.name)
@@ -41,10 +79,19 @@ def check(path, d):
         p.append(f"checked_at {ca} does not match filename timestamp {m.group(5)}")
     if r.get("firm_id") != m.group(1): p.append("run.firm_id differs from filename")
     if r.get("query_id") != m.group(2): p.append("run.query_id differs from filename")
+    version = str(r.get("spec_version") or "").strip()
+    if version and version not in ROW_COUNTS:
+        p.append(f"spec_version {version!r} not accepted (current {CURRENT_VERSION}; historical "
+                 f"{', '.join(HISTORICAL_VERSIONS)})")
+    if version == CURRENT_VERSION:
+        p.extend(check_run_v214(r))
     rows = d.get("rows", [])
     n = {t: sum(1 for x in rows if x.get("Row type") == t) for t in ("Category result", "Item", "Ranking Suggestion")}
-    if len(rows) != 36 or n != {"Category result": 7, "Item": 21, "Ranking Suggestion": 8}:
-        p.append(f"row counts {len(rows)} {n}, expected 36 (7/21/8)")
+    if version in ROW_COUNTS:
+        total, want = ROW_COUNTS[version]
+        if len(rows) != total or n != want:
+            p.append(f"row counts {len(rows)} {n}, expected {total} "
+                     f"({want['Category result']}/{want['Item']}/{want['Ranking Suggestion']}) for spec_version {version}")
     for x in rows:
         t, res = x.get("Row type"), x.get("Item result")
         if t == "Item":
@@ -56,6 +103,7 @@ def check(path, d):
         elif t == "Category result" and not re.match(r'^\d+ of \d+ points$', str(res)):
             p.append(f"row {x.get('#')}: Category result {res!r} not 'N of M points'")
     return p
+
 
 def main(run_dir, out):
     run_dir, audits, rejected = pathlib.Path(run_dir), [], []
@@ -71,22 +119,33 @@ def main(run_dir, out):
             rejected.append({"file": f.name, "problems": probs}); continue
         s = json.loads(summ.read_bytes())
         r = d["run"]
+        current = r["spec_version"] == CURRENT_VERSION
         audits.append({
             "file": f.name, "file_hash": hashlib.sha256(raw).hexdigest(),
             "firm": {"firm_id": r["firm_id"], "name": r["firm"], "primary_business_category": r.get("primary_business_category"),
                      "website_url": r.get("website"), "meta_place_id": r.get("meta_place_id"),
+                     "google_place_id": r.get("google_place_id"),
+                     "service_type": r.get("service_type") or "not_set",
                      "trade": TRADES.get(r["query_id"].split("-")[0])},
             "audit": {k: r.get(k) for k in ("run_id", "query", "town_zip", "query_id", "checked_at", "spec_version", "vendor",
                                             "product", "evidence_source", "primary_email", "primary_email_source",
                                             "website_home", "service_page", "harness")}
                      | {"website_unreadable": bool(s.get("website_unreadable")), "unverified": bool(s.get("unverified")),
-                        "unverified_reason": s.get("unverified_reason") or None, "f_reason": s.get("f_reason") or None},
+                        "unverified_reason": s.get("unverified_reason") or None, "f_reason": s.get("f_reason") or None,
+                        # Spec v2.14 §13 run-block fields (false / null on historical files).
+                        "no_readable_website": bool(r.get("no_readable_website")) if current else False,
+                        "access_reason": (r.get("access_reason") or None) if current else None,
+                        "identity_not_confirmed": bool(r.get("identity_not_confirmed")) if current else False,
+                        "historical": not current},
             "rows": [{k: x.get(src) for k, src in COLS} for x in d["rows"]],
             "delivery_check": json.loads(dc.read_bytes()) if dc else None,
         })
-    json.dump({"audits": audits}, open(out, "w"), ensure_ascii=False)
+    with open(out, "w") as fh:
+        json.dump({"audits": audits}, fh, ensure_ascii=False)
     print(f"{len(audits)} audits bundled, {len(rejected)} rejected")
     for x in rejected: print("REJECTED", x["file"], "; ".join(x["problems"]))
+    return {"audits": audits, "rejected": rejected}
+
 
 if __name__ == "__main__":
     main(*sys.argv[1:3])

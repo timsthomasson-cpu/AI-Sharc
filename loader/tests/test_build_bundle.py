@@ -1,0 +1,112 @@
+"""Tests for loader/build_bundle.py (harness audits, Spec v2.14 §13)."""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import build_bundle as b  # noqa: E402
+
+TS = "20261128T101500-0600"
+CHECKED_AT = "2026-11-28T10:15:00-06:00"
+NAME = "examplehvac__hvac-houston-77002-t2__aisharc-harness__%s__audit-data.json" % TS
+
+
+def rows(n_cat, n_item, n_sugg):
+    out, seq = [], 0
+    for _ in range(n_item):
+        seq += 1
+        out.append({"#": seq, "Row type": "Item", "Item result": "Pass", "Source URL": "https://example.com/",
+                    "Item": "C1.1 Rating and review count readable"})
+    for _ in range(n_cat):
+        seq += 1
+        out.append({"#": seq, "Row type": "Category result", "Item result": "3 of 22 points"})
+    for _ in range(n_sugg):
+        seq += 1
+        out.append({"#": seq, "Row type": "Ranking Suggestion", "Item result": "Not checked"})
+    return out
+
+
+def run_block(version="2.14", **over):
+    r = {"run_id": "r1", "firm_id": "examplehvac", "firm": "Example HVAC", "query": "Find all HVAC firms ...",
+         "query_id": "hvac-houston-77002-t2", "town_zip": "Houston, TX 77002", "checked_at": CHECKED_AT,
+         "spec_version": version, "vendor": "AI Sharc", "product": "harness", "evidence_source": "runs/x"}
+    if version == "2.14":
+        r.update({"no_readable_website": False, "access_reason": None, "identity_not_confirmed": False,
+                  "service_type": "residential"})
+    r.update(over)
+    return r
+
+
+class BuildBundle(unittest.TestCase):
+    def build(self, run, rws, summary=None):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, NAME), "w") as fh:
+            json.dump({"run": run, "rows": rws}, fh)
+        with open(os.path.join(d, NAME.replace("__audit-data.json", "__summary.json")), "w") as fh:
+            json.dump(summary or {}, fh)
+        return b.main(d, os.path.join(tempfile.mkdtemp(), "bundle.json"))
+
+    def test_v214_48_rows_accepted_with_run_fields(self):
+        res = self.build(run_block(), rows(7, 27, 14))
+        self.assertEqual(res["rejected"], [])
+        a = res["audits"][0]
+        self.assertEqual(len(a["rows"]), 48)
+        self.assertFalse(a["audit"]["historical"])
+        self.assertEqual(a["audit"]["no_readable_website"], False)
+        self.assertIsNone(a["audit"]["access_reason"])
+        self.assertEqual(a["audit"]["identity_not_confirmed"], False)
+        self.assertEqual(a["firm"]["service_type"], "residential")
+
+    def test_v214_no_readable_website(self):
+        res = self.build(run_block(no_readable_website=True, access_reason="NO-WEBSITE"), rows(7, 27, 14))
+        self.assertEqual(res["rejected"], [])
+        self.assertEqual(res["audits"][0]["audit"]["access_reason"], "NO-WEBSITE")
+        self.assertTrue(res["audits"][0]["audit"]["no_readable_website"])
+
+    def test_v214_bad_run_fields_rejected(self):
+        bad = [run_block(no_readable_website=True, access_reason="PROXY-REFUSED"),
+               run_block(no_readable_website=False, access_reason="DEAD"),
+               run_block(identity_not_confirmed="no"),
+               run_block(service_type="industrial")]
+        missing = run_block()
+        del missing["access_reason"]
+        bad.append(missing)
+        for run in bad:
+            res = self.build(run, rows(7, 27, 14))
+            self.assertEqual(len(res["rejected"]), 1, run)
+
+    def test_v214_with_36_rows_rejected(self):
+        res = self.build(run_block(), rows(7, 21, 8))
+        self.assertEqual(len(res["rejected"]), 1)
+        self.assertIn("expected 48 (7/27/14)", "; ".join(res["rejected"][0]["problems"]))
+
+    def test_historical_36_rows_still_accepted(self):
+        for v in ("2.1", "2.3", "2.5", "2.6"):
+            res = self.build(run_block(v), rows(7, 21, 8),
+                             summary={"f_reason": "DEAD", "website_unreadable": True})
+            self.assertEqual(res["rejected"], [], v)
+            a = res["audits"][0]["audit"]
+            self.assertTrue(a["historical"])
+            self.assertEqual(a["f_reason"], "DEAD")
+            self.assertFalse(a["no_readable_website"])
+
+    def test_historical_with_48_rows_rejected(self):
+        res = self.build(run_block("2.6"), rows(7, 27, 14))
+        self.assertEqual(len(res["rejected"]), 1)
+
+    def test_unknown_version_rejected(self):
+        res = self.build(run_block("2.13"), rows(7, 21, 8))
+        self.assertEqual(len(res["rejected"]), 1)
+        self.assertIn("not accepted", res["rejected"][0]["problems"][0])
+
+    def test_vocabulary_still_enforced(self):
+        rws = rows(7, 27, 14)
+        rws[0]["Item result"] = "Fail"
+        res = self.build(run_block(), rws)
+        self.assertEqual(len(res["rejected"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

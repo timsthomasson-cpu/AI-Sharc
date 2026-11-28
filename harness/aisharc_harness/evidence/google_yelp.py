@@ -145,20 +145,29 @@ def browser_open(url: str) -> str:
 _YELP_BIZ_RE = re.compile(r"https://www\.yelp\.com/biz/[A-Za-z0-9_-]+")
 
 
-def find_yelp_urls(firm_name: str, town: str = "Coppell") -> List[str]:
-    """The firm's Yelp business URLs from a web search, in order. The
-    search can return a different location of the same firm (e.g. Airtron
-    Austin for Airtron Dallas), so callers must verify each candidate's
-    name before using it."""
+def search_yelp_urls(firm_name: str, town: str = "Coppell") -> tuple:
+    """(searched, urls): the firm's Yelp business URLs from a web search,
+    in order, and whether the search returned any result text at all. An
+    empty result text means the search could not be relied on (it failed
+    or returned nothing), so Yelp was not checked; result text with no
+    Yelp business URL means Yelp was searched and has no listing for the
+    firm (Spec v2.14 s.4.3 rule 2). The search can return a different
+    location of the same firm (e.g. Airtron Austin for Airtron Dallas), so
+    callers must verify each candidate's name before using it."""
     text = web_search("%s Yelp %s TX" % (firm_name, town))
     if not text:
-        return []
+        return False, []
     seen, out = set(), []
     for m in _YELP_BIZ_RE.finditer(text):
         if m.group(0) not in seen:
             seen.add(m.group(0))
             out.append(m.group(0))
-    return out
+    return True, out
+
+
+def find_yelp_urls(firm_name: str, town: str = "Coppell") -> List[str]:
+    """The firm's Yelp business URLs from a web search, in order."""
+    return search_yelp_urls(firm_name, town)[1]
 
 
 def _name_matches(page_name: Optional[str], firm_name: str) -> bool:
@@ -271,36 +280,61 @@ def fetch_yelp(firm_name: str, yelp_url: Optional[str],
     Meta place record; when None, a web search finds candidates. Each
     candidate is tried in order and must pass the name check — a Yelp page
     for a different location of the same firm is not the firm's listing.
-    Returns the parsed listing, or {"accessible": False, "reason": ...}."""
+    Returns the parsed listing, or {"accessible": False, "reason": ...}.
+
+    Every result carries platform_status for G6.3 (Spec v2.14 s.4.3 rule
+    2): "found" (a listing for the firm was read), "absent" (Yelp was
+    searched and no result is a listing for the firm — no Yelp business
+    URL, or every candidate read is another business), or "not_checked"
+    (the search returned nothing usable, or a candidate page could not be
+    read, so absence cannot be stated)."""
     candidates: List[str] = []
     found_by = None
+    search = "web search: %s Yelp %s TX" % (firm_name, town)
     if yelp_url:
         candidates = [yelp_url]
         found_by = "Meta place record link"
     else:
-        candidates = find_yelp_urls(firm_name, town)
+        searched, candidates = search_yelp_urls(firm_name, town)
         found_by = "web search" if candidates else None
         F.polite_sleep()
+        if not searched:
+            return {"accessible": False, "platform_status": "not_checked",
+                    "search": search,
+                    "reason": "web search returned no result text (search "
+                    "failed or returned nothing); Yelp not checked"}
     if not candidates:
-        return {"accessible": False, "reason": "no Yelp business page found"}
+        return {"accessible": False, "platform_status": "absent",
+                "search": search, "reason": "no Yelp business page found"}
     tried = []
+    unreadable = False
     for url in candidates:
         text = browser_open(url)
         F.polite_sleep()
         if not text:
             tried.append("%s (no extractable content)" % url)
+            unreadable = True
             continue
         parsed = parse_yelp_text(text, url)
         if not parsed.get("accessible"):
             tried.append("%s (%s)" % (url, parsed.get("reason", "")))
+            unreadable = True
             continue
         if not _name_matches(parsed.get("name"), firm_name):
             tried.append("%s (name %r is not the firm %r)"
                          % (url, parsed.get("name"), firm_name))
             continue
         parsed["found_by"] = found_by
+        parsed["platform_status"] = "found"
+        parsed["search"] = search if found_by == "web search" else found_by
         return parsed
     return {"accessible": False,
+            # A Meta-record link to another business is not the Yelp
+            # search set (web search for name and town), so it does not
+            # establish absence.
+            "platform_status": ("not_checked" if (unreadable or yelp_url)
+                                else "absent"),
+            "search": search,
             "reason": "no Yelp page matched the firm name; tried: %s"
             % "; ".join(tried)}
 
