@@ -221,3 +221,28 @@ def test_meta_without_place_id_is_not_confirmed_unless_feed_checked(monkeypatch)
 
 def test_validate_passes():
     assert run_audit.validate(DEFS)
+
+
+def test_agent_vendor_product_rejected():
+    # Spec v2.14 s.13 "Official audit" (Tim, 2026-11-28): agent audits are
+    # retired; a v2.14 audit is the harness audit (AI Sharc / harness).
+    import pytest
+    try:
+        for vendor, product in (("Meta", "Meta AI"), ("OpenAI", "ChatGPT Work"),
+                                ("AI Sharc", "MUSE-SPARK"), ("Anthropic", "harness")):
+            with pytest.raises(ValueError, match="agent audits"):
+                run_audit.set_agent_context(vendor, product)
+            assert (run_audit.VENDOR, run_audit.PRODUCT) == ("AI Sharc", "harness")
+        run_audit.set_agent_context(" ai sharc ", "Harness")
+        assert (run_audit.VENDOR, run_audit.PRODUCT) == ("AI Sharc", "harness")
+    finally:
+        run_audit.set_agent_context("AI Sharc", "harness")
+
+
+def test_cli_rejects_agent_vendor(monkeypatch, capsys):
+    import pytest
+    monkeypatch.setattr(sys, "argv", ["run_audit.py", "--validate", "--vendor", "Meta", "--product", "MUSE-SPARK"])
+    with pytest.raises(SystemExit) as exc:
+        run_audit.main()
+    assert exc.value.code == 2
+    assert "agent audits" in capsys.readouterr().err

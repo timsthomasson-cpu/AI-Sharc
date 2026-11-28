@@ -13,6 +13,15 @@
 -- 5. audit_summary: grade from the 100-point total (A 65+, B 50-64, C 30-49, D below 30); D whatever the points for
 --    No readable website or identity not confirmed; no F; unverified audits have no grade and no rank; historical
 --    (pre-2.14) audits are test data, never graded or ranked; commercial-only firms are not ranked.
+-- 6. Official audit (Spec v2.14 §13 "Official audit (v2.14: agent audits retired)", Tim 2026-11-28): the official
+--    audit is the harness audit run by Claude. Where several harness audits exist for the same firm, query and
+--    evidence date, the latest complete one is official (complete = website access resolved and reconciliation
+--    passes); audits are not combined by majority and consolidated_from lists only that audit. A 2.14 audit from
+--    any other agent is rejected by the loader and by a table check. The official audit is derived, never stored:
+--    audit_summary.official / current_official and the official_audits view. Cards and rankings use each firm's
+--    latest complete official audit for the query (current_official). Historical (pre-2.14) audits, including the
+--    v2.6-v2.13 majority-consolidated official rows, keep their stored audit_role / consolidated_from unchanged and
+--    are test data, not re-graded.
 
 -- 1. Service type on the central firm list ------------------------------------------------------------------------
 alter table public.firms add column if not exists service_type text not null default 'not_set';
@@ -44,6 +53,21 @@ comment on column public.audits.identity_not_confirmed is
   'grade capped at D.';
 comment on column public.audits.f_reason is
   'Historical only (spec 2.1-2.6, where a firm-side website failure was Grade F). Grade F is retired in v2.14.';
+
+-- 2b. A 2.14 audit is a raw harness audit (Spec v2.14 §13: agent audits retired; the official audit is derived, not
+--     stored). Historical rows are not touched by this check.
+alter table public.audits drop constraint if exists audits_v214_harness_only_check;
+alter table public.audits add constraint audits_v214_harness_only_check check (
+  spec_version <> '2.14'
+  or (lower(btrim(vendor)) = 'ai sharc' and lower(btrim(product)) = 'harness'
+      and audit_role = 'raw' and consolidated_from = '[]'::jsonb));
+comment on column public.audits.audit_role is
+  'Historical (v2.6-v2.13): ''official'' marked an audit consolidated by per-Item majority with agent audits. Spec v2.14 '
+  '§13 retires that: every 2.14 audit is stored ''raw''; the official 2.14 audit is derived in audit_summary / '
+  'official_audits (latest complete harness audit per firm, query and evidence date).';
+comment on column public.audits.consolidated_from is
+  'Historical (v2.6-v2.13) consolidation sources. Always [] on a stored 2.14 audit; official_audits.consolidated_from '
+  'lists only the official harness audit (Spec v2.14 §13).';
 
 -- 3. 48 audit rows ------------------------------------------------------------------------------------------------
 alter table public.audit_rows drop constraint if exists audit_rows_seq_no_check;
@@ -108,6 +132,13 @@ begin
              count(*) filter (where r ->> 'row_type' = 'Ranking Suggestion')
         into n_cat, n_item, n_sugg
         from jsonb_array_elements(x -> 'rows') r;
+      -- Spec v2.14 §13 (Tim 2026-11-28): agent audits are retired; a 2.14 audit is the harness audit. Historical
+      -- audits keep whatever vendor/product they carry.
+      if ver = '2.14' and (lower(btrim(coalesce(a ->> 'vendor', ''))) <> 'ai sharc'
+                           or lower(btrim(coalesce(a ->> 'product', ''))) <> 'harness') then
+        raise exception 'vendor/product %/% not accepted for spec_version 2.14: agent audits are retired (Spec v2.14 §13); a 2.14 audit is the harness audit (AI Sharc / harness)',
+          a ->> 'vendor', a ->> 'product';
+      end if;
       if n_rows <> want[1] or n_cat <> want[2] or n_item <> want[3] or n_sugg <> want[4] then
         raise exception 'row counts % (%/%/%) do not reconcile to % (%/%/%) for spec_version %',
           n_rows, n_cat, n_item, n_sugg, want[1], want[2], want[3], want[4], ver;
@@ -219,6 +250,7 @@ with r as (
       else 'readable'
     end as access_status,
     a.no_readable_website, a.access_reason, a.identity_not_confirmed, a.unverified_reason, a.f_reason,
+    substr(a.checked_at_text, 1, 10)::date as evidence_date,
     r.points_raw, r.passed_items_raw, r.failed_items_raw
   from public.audits a
   join public.firms f using (firm_id)
@@ -228,13 +260,26 @@ with r as (
     (access_status in ('readable', 'no readable website')) as graded,
     case when points_raw >= 65 then 'A' when points_raw >= 50 then 'B' when points_raw >= 30 then 'C' else 'D' end as band
   from s
+), c as (
+  -- Complete (Spec v2.14 §13, §8): website access resolved and reconciliation passes. Only 2.14 audits qualify.
+  select g.*, (not historical and graded and reconciles) as complete from g
+), o as (
+  -- Official audit (Spec v2.14 §13): the latest complete harness audit per firm, query and evidence date. No
+  -- majority: one audit, never a combination. current_official = the latest of those for the firm and query, which
+  -- is what cards and rankings use.
+  select c.*,
+    (complete and row_number() over (partition by firm_id, query_id, evidence_date, complete
+                                     order by checked_at desc, audit_id desc) = 1) as official,
+    (complete and row_number() over (partition by firm_id, query_id, complete
+                                     order by checked_at desc, audit_id desc) = 1) as current_official
+  from c
 ), k as (
-  select g.*, (graded and coalesce(service_type, 'not_set') <> 'commercial') as ranked from g
+  select o.*, (current_official and coalesce(service_type, 'not_set') <> 'commercial') as ranked from o
 )
 select
   audit_id, firm_id, firm, service_type, query_id, query, town_zip, checked_at, checked_at_text, vendor, product, audit_role,
   spec_version, historical, access_status, no_readable_website, access_reason, identity_not_confirmed,
-  unverified_reason, f_reason,
+  unverified_reason, f_reason, evidence_date, complete, official, current_official,
   array_remove(array[case when no_readable_website then 'No readable website' end,
                      case when identity_not_confirmed then 'Identity not confirmed' end], null) as flags,
   case when graded then points_raw end        as total_points,
@@ -246,14 +291,36 @@ select
     when no_readable_website or identity_not_confirmed then 'D'
     else band
   end as grade,
-  -- Eligible rank within the same query, town/ZIP and audit role: total points, then fewest High issues. Flagged and
-  -- capped firms are ranked on their points (the flag is shown beside the name). Spec §8 tie-break 3 (original ranking
-  -- in the reviewed set) is not stored yet, so ties share a rank.
+  -- Eligible rank within the same query and town/ZIP, over each firm's current official audit only (one per firm):
+  -- total points, then fewest High issues. Flagged and capped firms are ranked on their points (the flag is shown
+  -- beside the name). Spec §8 tie-break 3 (original ranking in the reviewed set) is not stored yet, so ties share a rank.
   case when ranked then
-    rank() over (partition by query_id, town_zip, audit_role, ranked order by points_raw desc, failed_items_raw asc)
+    rank() over (partition by query_id, town_zip, ranked order by points_raw desc, failed_items_raw asc)
   end as eligible_rank,
   case when ranked then
-    count(*) over (partition by query_id, town_zip, audit_role, ranked)
+    count(*) over (partition by query_id, town_zip, ranked)
   end as eligible_count,
   points_available, rows_total, category_rows, item_rows, ranking_rows, reconciles
 from k;
+
+-- 6. Official audits (Spec v2.14 §13, Tim 2026-11-28). Derived, never stored. -------------------------------------
+-- One row per firm, query and evidence date: the latest complete harness audit. consolidated_from lists only that
+-- audit; superseded_audits lists the other 2.14 harness audits of the same firm, query and evidence date (re-runs,
+-- incomplete audits), which are kept as raw audits and never combined.
+drop view if exists public.official_audits;
+create view public.official_audits with (security_invoker = true) as
+select
+  s.audit_id, s.firm_id, s.firm, s.service_type, s.query_id, s.query, s.town_zip, s.evidence_date, s.checked_at,
+  s.checked_at_text, s.vendor, s.product, s.spec_version, s.current_official,
+  jsonb_build_array(s.audit_id) as consolidated_from,
+  coalesce((select jsonb_agg(x.audit_id order by x.checked_at, x.audit_id)
+              from public.audit_summary x
+             where not x.historical and x.firm_id = s.firm_id and x.query_id = s.query_id
+               and x.evidence_date = s.evidence_date and x.audit_id <> s.audit_id), '[]'::jsonb) as superseded_audits,
+  s.access_status, s.flags, s.total_points, s.passed_items, s.high_issues, s.grade, s.eligible_rank, s.eligible_count
+from public.audit_summary s
+where s.official;
+comment on view public.official_audits is
+  'Spec v2.14 §13: the official audit is the harness audit run by Claude; for the same firm, query and evidence date '
+  'the latest complete one (no majority consolidation with agent audits). current_official marks the one cards and '
+  'rankings use. Historical (pre-2.14) audits are not listed.';

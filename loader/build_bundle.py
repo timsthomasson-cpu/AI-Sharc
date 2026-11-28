@@ -16,6 +16,11 @@ Not completed.
   * spec_version '2.1' to '2.6' (historical test data, Spec §13): 36 rows (7/21/8), accepted as
     before; they are marked historical in the bundle and are never graded or ranked.
   * any other spec_version is rejected (its row counts are not defined).
+  * Official audit (Spec v2.14 §13, Tim 2026-11-28): agent audits are retired. A spec_version '2.14'
+    audit must be the harness audit (vendor AI Sharc, product harness); a 2.14 audit naming any other
+    agent is rejected. Historical 2.1-2.6 audits keep whatever vendor/product they carry. The loader
+    never builds an official audit: the database derives it (public.official_audits, the latest
+    complete harness audit per firm, query and evidence date; no majority with agent audits).
 A file that fails any check is rejected and reported; it is not put in the bundle.
 """
 import hashlib, json, pathlib, re, sys
@@ -39,6 +44,8 @@ ROW_COUNTS.update({v: (36, {"Category result": 7, "Item": 21, "Ranking Suggestio
 NO_READABLE_WEBSITE_REASONS = {"NO-WEBSITE", "CERT-INVALID", "PARKED", "DEAD", "SUSPENDED", "WRONG-CONTENT",
                                "BLOCKED", "JS-ONLY"}
 SERVICE_TYPES = {"residential", "commercial", "both", "not_set"}
+# Spec v2.14 §13: the official audit is the harness audit run by Claude; agent audits are retired.
+HARNESS_VENDOR, HARNESS_PRODUCT = "AI Sharc", "harness"
 
 
 def compact(ts):
@@ -48,6 +55,11 @@ def compact(ts):
 def check_run_v214(r):
     """The Spec v2.14 §13 run-block fields."""
     p = []
+    if (str(r.get("vendor") or "").strip().lower() != HARNESS_VENDOR.lower()
+            or str(r.get("product") or "").strip().lower() != HARNESS_PRODUCT.lower()):
+        p.append(f"vendor/product {r.get('vendor')!r}/{r.get('product')!r} not accepted for spec_version 2.14: "
+                 f"agent audits are retired (Spec v2.14 §13); a 2.14 audit is the harness audit "
+                 f"({HARNESS_VENDOR} / {HARNESS_PRODUCT})")
     for k in ("no_readable_website", "identity_not_confirmed"):
         if not isinstance(r.get(k), bool):
             p.append(f"run.{k} missing or not a boolean")

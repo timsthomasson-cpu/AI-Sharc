@@ -97,12 +97,16 @@ SPEC_VERSION = ENGINE_SPEC_VERSION
 # gathered the audit data. Vendor = the corporation (Meta, OpenAI,
 # Anthropic, Google, Perplexity, xAI, AI Sharc); Product = the actual
 # tool/agent (MUSE-SPARK, Meta AI, ChatGPT Work, ChatGPT Dots, Claude,
-# Gemini, harness). Open text, not a closed enum. The scored audit is
-# gathered by the harness itself (run_audit.py), so the defaults are
-# AI Sharc / harness; --vendor / --product override them for
-# agent-gathered runs.
+# Gemini, harness). The scored audit is gathered by the harness itself
+# (run_audit.py), so the values are AI Sharc / harness.
+# Spec v2.14 s.13 "Official audit" (Tim, 2026-11-28): agent audits are
+# retired; the official audit is the harness audit run by Claude. This
+# engine writes only spec_version 2.14 audits, so --vendor / --product
+# may not name another agent (set_agent_context rejects it).
 VENDOR = "AI Sharc"
 PRODUCT = "harness"
+HARNESS_VENDOR = VENDOR
+HARNESS_PRODUCT = PRODUCT
 QUERY = "AC installation and repair"
 TOWN = "Coppell"
 ZIP = "75019"
@@ -138,9 +142,19 @@ def set_town_context(town: str, zip_code: str) -> None:
 def set_agent_context(vendor: str, product: str) -> None:
     """Point the module's Vendor/Product globals at the Shopping Agent
     that gathered this run's audit data (Tim's decision 2026-11-18).
-    The defaults are the harness itself (AI Sharc / harness); the
-    --vendor / --product flags override them for agent-gathered runs."""
+    Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
+    v2.14 audit is always the harness audit (AI Sharc / harness); any
+    other Vendor/Product is rejected with ValueError."""
+    if SPEC_VERSION == "2.14" and (
+            str(vendor).strip().lower() != HARNESS_VENDOR.lower()
+            or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
+        raise ValueError(
+            "vendor/product %r/%r rejected: Spec v2.14 s.13 retires agent "
+            "audits; a v2.14 audit is the harness audit (%s / %s)"
+            % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
+    if SPEC_VERSION == "2.14":
+        vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
 
@@ -2754,14 +2768,17 @@ def main() -> None:
                         "overwrite the first run")
     parser.add_argument("--vendor", default=VENDOR,
                         help="Vendor (corporation) that gathered the audit "
-                        "data, e.g. Meta, OpenAI, AI Sharc "
-                        "(default: AI Sharc)")
+                        "data. Spec v2.14: must be AI Sharc (agent audits "
+                        "retired 2026-11-28)")
     parser.add_argument("--product", default=PRODUCT,
                         help="Product (tool/agent) that gathered the audit "
-                        "data, e.g. MUSE-SPARK, Meta AI, harness "
-                        "(default: harness)")
+                        "data. Spec v2.14: must be harness (agent audits "
+                        "retired 2026-11-28)")
     args = parser.parse_args()
-    set_agent_context(args.vendor, args.product)
+    try:
+        set_agent_context(args.vendor, args.product)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.validate:
         defs = load_audit_definitions()
         ok = validate(defs)

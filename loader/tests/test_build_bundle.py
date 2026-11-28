@@ -101,6 +101,24 @@ class BuildBundle(unittest.TestCase):
         self.assertEqual(len(res["rejected"]), 1)
         self.assertIn("not accepted", res["rejected"][0]["problems"][0])
 
+    def test_v214_agent_audit_rejected(self):
+        # Spec v2.14 §13 (Tim, 2026-11-28): agent audits are retired; a 2.14 audit is the harness audit.
+        for vendor, product in (("Meta", "MUSE-SPARK"), ("OpenAI", "ChatGPT Work"), ("AI Sharc", "Claude"),
+                                ("Anthropic", "harness")):
+            res = self.build(run_block(vendor=vendor, product=product), rows(7, 27, 14))
+            self.assertEqual(len(res["rejected"]), 1, (vendor, product))
+            self.assertIn("agent audits are retired", "; ".join(res["rejected"][0]["problems"]))
+
+    def test_v214_harness_vendor_case_insensitive(self):
+        res = self.build(run_block(vendor="ai sharc", product="Harness"), rows(7, 27, 14))
+        self.assertEqual(res["rejected"], [])
+
+    def test_historical_agent_audit_still_accepted(self):
+        # Pre-2.14 agent audits stay loadable as historical test data (not re-graded).
+        res = self.build(run_block("2.6", vendor="Meta", product="MUSE-SPARK"), rows(7, 21, 8))
+        self.assertEqual(res["rejected"], [])
+        self.assertTrue(res["audits"][0]["audit"]["historical"])
+
     def test_vocabulary_still_enforced(self):
         rws = rows(7, 27, 14)
         rws[0]["Item result"] = "Fail"
