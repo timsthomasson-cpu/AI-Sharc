@@ -13,7 +13,11 @@ With RUN_TASK=openai_shopping_query, it runs the Prompt v1 shopping queries thro
 (orchestrator/openai_shopping_query.py) and stores the answers in staging.api_returns.
 With RUN_TASK=meta_shopping_query, it does the same through the Meta Model API (agent prefix meta-api).
 
-With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query:
+With RUN_TASK=firm_lookup, it looks up agent-named firms that have no website, phone or Google place ID
+(orchestrator/firm_lookup.py, Tim's rule of 2026-11-29).
+
+With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query (RUN_FIRM_IDS, comma separated,
+limits it to those firms):
 firm_registry -> run_query -> load_results audits. Output goes to RUNS_DIR (default /data/runs,
 a Railway volume if one is mounted; otherwise /tmp/runs, which is lost when the job ends).
 """
@@ -125,7 +129,9 @@ def run(query_id):
     os.makedirs(out_dir, exist_ok=True)
     registry = os.path.join(out_dir, "firms-%s.json" % query_id)
     py = sys.executable
-    steps = [[py, os.path.join(HERE, "firm_registry.py"), "--query-id", query_id, "--out", registry],
+    ids = os.environ.get("RUN_FIRM_IDS", "").strip()
+    steps = [[py, os.path.join(HERE, "firm_registry.py"), "--query-id", query_id, "--out", registry]
+             + (["--firm-ids", ids] if ids else []),
              [py, os.path.join(HERE, "run_query.py"), "--registry", registry, "--out-dir", out_dir, "--resume"],
              [py, os.path.join(HERE, "load_results.py"), "audits", out_dir]]
     for step in steps:
@@ -144,6 +150,9 @@ if __name__ == "__main__":
             os.environ["PROVIDER"] = "meta"
         import openai_shopping_query
         sys.exit(openai_shopping_query.main())
+    if task == "firm_lookup":
+        import firm_lookup
+        sys.exit(firm_lookup.main())
     if task == "reader_trial":
         import reader_trial
         sys.exit(reader_trial.main())
