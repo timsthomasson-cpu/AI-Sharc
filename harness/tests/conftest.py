@@ -1,0 +1,34 @@
+"""Test-wide guards: no live Google Places or Playwright call from any test.
+
+The Google Places key is removed from the environment, the per-process
+Google read cache is cleared, and the network entry points of the Places
+reader and the Yelp Playwright reader fail loudly unless a test replaces
+them with a mock.
+"""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from aisharc_harness.evidence import google_places as GP  # noqa: E402
+from aisharc_harness.evidence import google_yelp as GY  # noqa: E402
+
+
+def _no_network(*_a, **_k):
+    raise AssertionError("live network call attempted in a test")
+
+
+@pytest.fixture(autouse=True)
+def _no_live_google_or_playwright(monkeypatch):
+    monkeypatch.delenv(GP.API_KEY_ENV, raising=False)
+    monkeypatch.setattr(GP, "_request", _no_network)
+    monkeypatch.setattr(GY, "_playwright_get", _no_network)
+    try:
+        import run_audit
+        run_audit._GOOGLE_READS.clear()
+        run_audit._CLOSURE_REVIEW.clear()
+    except ImportError:
+        pass
+    yield

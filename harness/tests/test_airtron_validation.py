@@ -1,5 +1,5 @@
 """Validate the rules engine against the recorded Airtron evidence
-(Spec v2.1).
+(Spec v2.14; first written for v2.1).
 
 Source: AI Sharc-Sample-Audit-Data — 2026-11-07 — Rev 1.xlsx (Audit Data
 sheet, Airtron, 25 Oct 2026, v1.6) + the Top 10 workbook row for Airtron
@@ -10,13 +10,16 @@ logic.
 What this test proves, and what it does NOT prove:
 - PROVES: the engine reproduces the sample's evidence-backed results
   exactly (the only Items with real evidence notes, not derivations):
-  C1.1 Missing, C4.2 Not accessible (scored Items); C3.2 Not checked and
-  C4.1 Suggested (Section 4 Ranking Suggestions in v2.1 — C3.2 BBB
-  accreditation and rating consistent with bbb.org and C4.1 six-line
-  warranty card are no longer scored Items).
-- PROVES: G1 exact name and G6 verifiable listing, now scored Items, are
-  Not accessible with a human-review flag where the listing evidence is
-  absent from the record — the engine refuses to assume a Pass (Spec s.4.3).
+  C1.1 Missing, C4.2 Not accessible (scored Items); C3.2 Not checked
+  (the Section 4 Ranking Suggestion). The sample's C4.1 note 'Warranty
+  parts/labour split not published' is, under v2.14, the evidence for
+  C4.6 warranty: parts and labour years stated — Missing (C4.1 is
+  withdrawn in v2.14).
+- PROVES: G1 exact name (Not accessible, human-review flag) and the
+  listing Items G6.1-G6.3 (Not accessible = Not confirmed) where the
+  listing evidence is absent from the record — the engine refuses to
+  assume a Pass, and a platform that was not checked is not a Fail
+  (Spec v2.14 s.4.3 rule 2).
 - DOES NOT reproduce the sample's derived Passes from the recorded data
   alone, and that is CORRECT behaviour, not an engine error: the sample's
   Passes (most Gates and Items) are derived from "no High/Critical issue in
@@ -36,13 +39,12 @@ Run: python3 tests/test_airtron_validation.py
 
 import sys
 
-sys.path.insert(0, '/home/hatch/workspace/goals/score-card-audit-product/files/aisharc-harness-v2')
-
-from aisharc_harness.rules.engine import (
-    score_audit, load_definitions, MISSING, NOT_ACCESSIBLE,
+import os
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from aisharc_harness.rules.engine import (  # noqa: E402
+    score_audit, load_audit_definitions, MISSING, NOT_ACCESSIBLE,
 )
-
-DEFS = load_definitions()
+DEFS = load_audit_definitions()
 
 # The evidence-backed results from the sample (evidence notes quoted
 # verbatim). These are the only results with real evidence, not a
@@ -53,13 +55,17 @@ EVIDENCE_BACKED_ITEMS = {
              "corroborated in this pass."),
     "C4.2": ("Not accessible",
              "Diagnostic/service-call fee amount not published."),
+    "C4.6": ("Missing",
+             "Warranty parts/labour split not published (the sample's "
+             "C4.1 note)."),
 }
 EVIDENCE_BACKED_SUGGESTIONS = {
     "C3.2": ("Not checked",
              "BBB A+ claim not independently read on bbb.org."),
-    "C4.1": ("Suggested",
-             "Warranty parts/labour split not published."),
 }
+
+
+AIRTRON_EXPECTED = {"grade": "C", "points": 45, "high": 16, "passed": 11}
 
 
 def airtron_evidence() -> dict:
@@ -84,11 +90,15 @@ def airtron_evidence() -> dict:
             "C3.1": {"licence": {"published": True, "number": "TACLB00097767E",
                                  "register": {"accessible": True, "active": True}}},
             # No listing source is recorded as checked for Airtron.
-            "G6": {"listings_checked": [], "matching_listing": None},
+            "G6.1": {"status": "not_checked", "reason": "no 25 Oct 2026 listing record"},
+            "G6.2": {"status": "not_checked", "reason": "no 25 Oct 2026 listing record"},
+            "G6.3": {"status": "not_checked", "reason": "no 25 Oct 2026 listing record"},
+            "C3.3": {"accessible": False, "reason": "no 25 Oct 2026 evidence"},
             "C3.2": {"bbb": {"claim": "A+ rating presented on Airtron's own pages",
                              "bbb_org_accessible": False,
                              "reason": "not independently read on bbb.org"}},
-            "C4.1": {"warranty": {"accessible": True, "lines": {}}},
+            "C4.5": {"accessible": False, "reason": "no 25 Oct 2026 evidence"},
+            "C4.6": {"accessible": True, "warranty_mentioned": True},
             "C4.2": {"diagnostic_fee": {"accessible": True}},
             "C4.3": {"free_estimate_install": {"accessible": True, "stated": True,
                                                "text": "Instant Quote offered online"}},
@@ -144,21 +154,22 @@ def main() -> None:
     assert ok, "evidence-backed Section 4 suggestions did not reproduce"
 
     print()
-    print("== G1 / G6 Items where the listing evidence is absent ==")
+    print("== G1 / G6.1-G6.3 Items where the listing evidence is absent ==")
     print("  The sample records these as Pass by derivation from the")
     print("  fix list; the record does not contain the listing facts, so the")
     print("  engine correctly refuses to assume a Pass (Spec s.4.3).")
-    for iid in ("G1", "G6"):
+    for iid in ("G1", "G6.1", "G6.2", "G6.3"):
         row = by_item[iid]
         print("  %s: engine=%s human_review=%s — %s"
               % (iid, row.result, row.human_review, row.evidence[:100]))
-        assert row.result == NOT_ACCESSIBLE and row.human_review, iid
+        assert row.result == NOT_ACCESSIBLE, iid
+    assert by_item["G1"].human_review
 
     print()
-    print("== Counting on the v2.1 composition (21 scored Items) ==")
+    print("== Counting on the v2.14 composition (27 scored Items) ==")
     high = sum(1 for r in result.rows
                if r.row_type == "Item" and r.result in (MISSING, NOT_ACCESSIBLE))
-    print("  Items: 21 | High: %d | passed: %d | total points: %d/100 | grade: %s"
+    print("  Items: 27 | High: %d | passed: %d | total points: %d/100 | grade: %s"
           % (high, result.passed_items, result.total_points, result.grade))
     # The engine is stricter than the sample's derivation on C1.2 (no
     # independent figure to compare -> Not accessible, not a derived Pass)
@@ -175,28 +186,32 @@ def main() -> None:
           % by_item["C2.3"].result)
 
     print()
-    print("== Engine result on the recorded 25 Oct evidence (v2.1) ==")
+    print("== Engine result on the recorded 25 Oct evidence (v2.14) ==")
     print("  grade=%s points=%d/100 high=%d passed_items=%d rows=%d"
           % (result.grade, result.total_points,
              result.high_issues, result.passed_items, len(result.rows)))
     print("  (Differs from the sample's v1.6 Grade B / 3/6 / 0 Critical /")
     print("   4 High because the engine requires positive evidence and the")
-    print("   v2.1 composition scores G1/G6 as Items, moves C3.2/C4.1 to")
-    print("   Ranking Suggestions, and adds 4 Machine Readability Items")
-    print("   with no 25 Oct evidence. The v1.6 record stands as")
-    print("   historical only.)")
-    assert result.spec_version == "2.1"
-    assert len(result.rows) == 36
-    assert result.grade == "C" and result.total_points == 49, result.as_dict()
-    assert result.high_issues == 10 and result.passed_items == 11
-    # C3.2 / C4.1 are Ranking Suggestion rows as well as section_4 entries.
+    print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
+    print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
+    print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
+    assert result.spec_version == "2.14"
+    assert len(result.rows) == 48
+    assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
+    assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points
+    assert result.high_issues == AIRTRON_EXPECTED["high"], result.high_issues
+    assert result.passed_items == AIRTRON_EXPECTED["passed"], result.passed_items
     by_sugg = {r.item_id: r for r in result.rows
-               if r.row_type == "Ranking Suggestion"}
+               if r.row_type == "Ranking Suggestion" and r.item_id}
     assert by_sugg["C3.2"].result == "Not checked"
-    assert by_sugg["C4.1"].result == "Suggested"
+    assert "C4.1" not in by_sugg
     print()
     print("AIRTRON VALIDATION DONE: evidence-backed results reproduce exactly;")
     print("method differences (derived Passes vs positive evidence) documented.")
+
+
+def test_airtron_v214():
+    main()
 
 
 if __name__ == "__main__":
