@@ -144,5 +144,8 @@ if __name__ == "__main__":
             os.environ["PROVIDER"] = "meta"
         import openai_shopping_query
         sys.exit(openai_shopping_query.main())
+    if task == "reader_trial":
+        import reader_trial
+        sys.exit(reader_trial.main())
     qid = os.environ.get("RUN_QUERY_ID", "").strip()
     sys.exit(run(qid) if qid else self_check())
