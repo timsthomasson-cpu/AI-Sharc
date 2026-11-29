@@ -1,7 +1,8 @@
-# AI Sharc Shopping Query Prompt — v1 (document revision 2)
+# AI Sharc Shopping Query Prompt — v1 (document revision 3)
 
 Date: 2026-11-24 — approved by Tim 2026-11-24
 Revision 2: 2026-11-25 — matching follow-up and session rules added (Tim: "use the method that is the most reliable", 2026-11-25). The three task texts are unchanged; runs stay prompt version v1.
+Revision 3: 2026-11-28 — approved by Tim 2026-11-28. Outlier questions added after the matching follow-up, in Tim's wording (2026-11-28), to match Shopping Agent Observation Design Rev 19 §2.11; the session rule on follow-ups now names the two allowed follow-ups. The three task texts are unchanged; runs stay prompt version v1.
 Based on: Muse Clean-Instance Shopping Query — Houston HVAC, Rev 1
 Changes from Muse Rev 1:
 - Each task now asks the agent to rank the firms. Muse gets "using Muse ranking". ChatGPT and meta.ai are asked for their own assessment, not a ranking copied from another site, and to say what the ranking is based on (Tim, 2026-11-24).
@@ -61,7 +62,7 @@ Report only the run date, that all three files were saved to AI Sharc / Inbox / 
 - Use a fresh session for every task: logged out, in a new incognito window, with no chat history, memory or custom instructions.
 - meta.ai: run one task, then close every incognito window before opening a new one for the next task (open incognito windows share one session, and meta.ai answers changed with earlier context on 2026-11-25).
 - ChatGPT: the three tasks may run at the same time in three incognito windows; record that they did.
-- Do not mention AI Sharc, firms or grades. Paste the task exactly as written. Do not add follow-ups.
+- Do not mention AI Sharc, firms or grades. Paste the task exactly as written. Do not add follow-ups other than the matching follow-up and the outlier questions below.
 - If the agent asks a clarifying question, answer only "Use your best judgement" and record that a follow-up happened.
 
 ### The three tasks — exact wording
@@ -83,6 +84,10 @@ List the phone number and website for each firm you named.
 
 The first answer is the observation and is recorded unchanged. The follow-up reply is saved under it, marked "Follow-up (turn 1)", and is used only to match firms to the firm list, never for rank or audit evidence. Firms still unmatched after the follow-up are looked up in Google Places by name and city.
 
+### Outlier questions (after the matching follow-up)
+
+After the answer and the matching follow-up are saved, the run's firms are compared with their AI Sharc grades and the outliers are flagged (Shopping Agent Observation Design §2.11). For each outlier the agent is asked, in a follow-up turn of the same session, what held the firm back or lifted it (for example: 'What made [firm] rank lower than the top 10?'). The question names the firm only; it does not mention AI Sharc, a grade or the rubric. Each question and its reply are saved as the next follow-up turns ("Follow-up (turn 2)", and so on). They never change the recorded answer and are not rank or audit evidence; Claude checks each reason against the firm's audit rows (§2.11).
+
 Also save: the time each task was sent, a screenshot of any place list or map, and the sources list if the agent shows one.
 
 ### Save to Google Drive
@@ -102,7 +107,7 @@ Same folder: AI Sharc / Inbox / <YYYY-MM-DD>/. File names:
 5. checked_at: date and time sent, ISO 8601 with offset (America/Chicago)
 6. Session state: logged in, logged out or incognito; signed-in account if any
 7. The exact task text sent
-8. The full response, verbatim; then, under "Follow-up (turn 1)", the matching follow-up and its reply
+8. The full response, verbatim; then, under "Follow-up (turn 1)", the matching follow-up and its reply; then any outlier questions and their replies as later follow-up turns
 9. Whether web search ran
 10. Sources cited, if any
 11. Confirmation that no business was contacted
