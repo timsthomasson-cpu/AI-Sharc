@@ -96,19 +96,21 @@ def main():
                 print("%s: %s (%d results)" % (firm["firm_id"], outcome, len(places)))
                 if not dry:
                     cur.execute("""insert into firm_review_queue (candidate_firm_id, source, reason, rung_tried, values_seen, note)
-                                   values (%s, %s, %s, 'Google lookup by name and town', %s::jsonb, %s)""",
+                                   select %s, %s, %s, 'Google lookup by name and town', %s::jsonb, %s
+                                   where not exists (select 1 from firm_review_queue q where q.candidate_firm_id = %s
+                                                     and q.source = 'firm lookup 2026-11-29' and q.status = 'open')""",
                                 (firm["firm_id"], "firm lookup 2026-11-29", "several Google place matches"
                                  if outcome == "several matches" else "name-only match",
                                  json.dumps({"search": query, "results": len(places)}),
-                                 "Identity not confirmed: not audited until a person links it (Tim, 2026-11-29)."))
+                                 "Identity not confirmed: not audited until a person links it (Tim, 2026-11-29).", firm["firm_id"]))
                 continue
             pid, site = place.get("id"), place.get("websiteUri")
             phone = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
             host = GP.norm_website(site)
             cur.execute("""select firm_id from firms where firm_id <> %s and (google_place_id = %s
-                             or (%s is not null and public.website_host(website_url) = public.website_host(%s))
-                             or (%s is not null and public.phone_digits(unique_primary_phone) = public.phone_digits(%s)))
-                           order by (google_place_id = %s) desc nulls last, firm_id limit 1""",
+                             or (%s::text is not null and public.website_host(website_url) = public.website_host(%s::text))
+                             or (%s::text is not null and public.phone_digits(unique_primary_phone) = public.phone_digits(%s::text)))
+                           order by (google_place_id = %s::text) desc nulls last, firm_id limit 1""",
                         (firm["firm_id"], pid, site, site, phone, phone, pid))
             row = cur.fetchone()
             if row:
