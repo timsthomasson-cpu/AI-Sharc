@@ -15,6 +15,7 @@
 | Licensed Home Trade Field Mapping (internal) | Rev 14 (2026-11-22) | Governing; holds the Database fields sheet | Internal | licensed-home-trade-field-mapping-rev14.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 9 (2026-11-22) | Governing | Agent-facing | overview-for-shopping-agents-rev9.md |
 | Field Mapping for Shopping Agents | Rev 5 (2026-11-22) | Governing (the audit rubric) | Agent-facing | field-mapping-for-shopping-agents-rev5.md (text copy of .xlsx) |
+| Shopping Query Prompt | v1, document revision 2 (2026-11-25; revision 3 draft 2026-11-28) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Shopping Query Return Template | Rev 8 (2026-11-21) | Governing (return format) | Agent-facing | shopping-query-return-template-rev8.md (text copy of .xlsx) |
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
 | Buying Pattern Trade Groups | Rev 1 (2026-11-05) | Reference | Internal | buying-pattern-trade-groups-rev1.md (text copy of .xlsx) |
