@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the dummy (sample-data) Preliminary and Final Report Cards.
 
-Rev 2, 2026-11-28 — draft for Tim's approval, written from Audit
+Rev 2, 2026-11-28 — approved by Tim 2026-11-28, written from Audit
 Specification v2.14 (sections 5, 6, 8, 9 and 11). Rebuilt from the Rev 1
 PDFs of 2026-11-19 (governing/originals/), which were WeasyPrint renders of
 the same template as the website sample cards; the CSS below is that
@@ -445,7 +445,7 @@ HARD_RULES = (
     "recommendation.")
 
 REVISION_NOTE = (
-    "Revision note (dummy card): Rev. 2 — 2026-11-28 — draft for Tim’s approval. Rebuilt "
+    "Revision note (dummy card): Rev. 2 — 2026-11-28 — approved by Tim 2026-11-28. Rebuilt "
     "from Rev. 1 (2026-11-19) to Audit Specification v2.14: 27 items on points allocation "
     "v3 (C1.4 review volume; G6 split into G6.1 Google, G6.2 Meta, G6.3 Yelp; new C3.3 "
     "insurance, C4.5 financing and C4.6 warranty parts and labour years); C4.1 six-line "
