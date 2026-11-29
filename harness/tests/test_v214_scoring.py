@@ -636,8 +636,12 @@ class TestSuggestions(unittest.TestCase):
             "covers": {"permits": "permits included", "thermostat": "thermostat"}})
         self.assertEqual(row.result, "Recommendation")
         self.assertIn("ductwork: not stated", row.evidence)
+        # Roofing has its own list from 2026-11-28 (scored like HVAC).
         self.assertEqual(self._s("install_estimate_contents",
                                  {"accessible": True, "trade": "Roofing"}).result,
+                         "Recommendation")
+        self.assertEqual(self._s("install_estimate_contents",
+                                 {"accessible": True, "trade": "Landscaping"}).result,
                          "Not checked")
 
     def test_s13_needs_all_four_lines(self):

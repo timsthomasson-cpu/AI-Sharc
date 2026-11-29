@@ -515,7 +515,7 @@
    "sources": "Firm website (pages read)",
    "if_not_observed": "Show Recommendation (Not checked when the check cannot be performed); not scored and never changes the grade",
    "advice_source": "Specification v2.14 section 9; Final card Section 6",
-   "observed_only_if": "Observed if the website states, for each of permits, removal of the old unit, thermostat and ductwork (HVAC; the lists for the other trades are to be set in Licensed Home Trade Field Mapping Rev 15), whether an installation estimate covers it; the yes or no for each is recorded with C4.3."
+   "observed_only_if": "Observed if the website states, for each line listed for the firm's trade, whether an installation estimate covers it; the yes or no for each is recorded with C4.3. HVAC: permits; removal of the old unit; thermostat; ductwork. Plumbing: permits and inspection; removal and disposal of the old fixture or water heater; new valves, supply lines and fittings; patching walls or access openings. Electrical: permits and inspection; utility coordination (meter pull or reconnect); breakers, wiring and materials; patching drywall. Roofing: permits; tear-off and disposal of old layers; decking replacement (price per sheet); underlayment, flashing and ventilation (lists for plumbing, electrical and roofing approved by Tim 2026-11-28)."
   },
   {
    "id": "sales_visit_answers",
@@ -526,7 +526,7 @@
    "sources": "Firm website (pages read)",
    "if_not_observed": "Show Recommendation (Not checked when the check cannot be performed); not scored and never changes the grade",
    "advice_source": "Specification v2.14 section 9; Final card Section 6",
-   "observed_only_if": "Observed if the website answers common sales-visit questions (for HVAC, for example a load calculation or a ductwork inspection)."
+   "observed_only_if": "Observed if the website answers common sales-visit questions for the firm's trade, for example: HVAC, a load calculation or a ductwork inspection; plumbing, water heater sizing (tank vs tankless), camera inspection of the sewer line or a water-pressure test; electrical, panel capacity and load calculation for an upgrade, code updates (GFCI/AFCI) the job will trigger or EV-charger circuit needs; roofing, how many existing layers and the decking condition, an attic ventilation check, or storm-damage inspection and help with insurance claims (examples for plumbing, electrical and roofing approved by Tim 2026-11-28)."
   },
   {
    "id": "warranty_details",

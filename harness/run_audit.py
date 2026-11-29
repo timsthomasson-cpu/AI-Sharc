@@ -30,13 +30,19 @@ Rules the runner implements (from the task + DESIGN.md):
   * Listing Items G6.1 Google, G6.2 Meta, G6.3 Yelp (Spec s.6.3): a
     platform that was searched and has no listing for the firm is Missing;
     a platform that could not be checked is Not accessible (Not
-    confirmed). GAPS in this build, recorded honestly rather than faked:
-    there is no Google Places API read yet (Google is Not accessible for
-    G1, G6.1, C1.1, C1.2, C1.4, C5.1, C5.2, C6.1); the Meta place is read
-    by place ID through the Places CLI, and a firm with no Meta place ID is
-    Not confirmed for G6.2 unless the firm record says the Meta place feed
-    for its area was checked; Yelp is found by web search, and an empty or
-    failed search is Not confirmed, not Missing.
+    confirmed). Google is read through the Google Places API
+    (evidence/google_places.py, Spec v2.14 s.4) for G1, G6.1, C1.1, C1.2,
+    C1.4, C5.1, C5.2, C6.1 and the closed-status check; only the place ID,
+    the per-Item result, the Maps link and checked_at are written — Google's
+    wording and figures are used in memory only. Without
+    GOOGLE_PLACES_API_KEY, or when a call fails, Google is Not accessible
+    (Not confirmed) for those Items. The Meta place is read by place ID
+    through the Places CLI, and a firm with no Meta place ID is Not
+    confirmed for G6.2 unless the firm record says the Meta place feed for
+    its area was checked; Yelp is found by web search and read with the
+    browser page-text service, or a Playwright rendered read where that
+    service is unavailable; an empty or failed search, or a blocked page,
+    is Not confirmed, not Missing.
   * The runner does NOT call the Model API per firm (run_agent.py does).
   * Run record carries run_id + evidence_source for the loader, and the
     v2.14 fields no_readable_website, access_reason and
@@ -59,9 +65,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 from aisharc_harness.evidence import fetchers as F
+from aisharc_harness.evidence import google_places as GP
 from aisharc_harness.evidence import google_yelp as GY
 from aisharc_harness.rules.engine import (
-    CATEGORY_ORDER, ITEM_CATALOG, SUGGESTION_IDS, Definitions,
+    CATEGORY_ORDER, GOOGLE_NOT_STORED, ITEM_CATALOG, SUGGESTION_IDS, Definitions,
     SPEC_VERSION as ENGINE_SPEC_VERSION, load_audit_definitions,
     norm_licence, norm_phone, norm_text, score_audit, website_access,
 )
@@ -528,6 +535,85 @@ def _first(pattern: str, text: str, flags=re.I) -> str | None:
     return _snip(text, m.start(), m.end(), pad=50)
 
 
+# S11 installation estimate lines per trade (engine.S11_LINES; HVAC from
+# the Spec, plumbing / electrical / roofing approved by Tim 2026-11-28).
+# Each line is a tuple of patterns that must ALL be found, each near an
+# estimate / quote / 'includes' word, for the website to state whether the
+# estimate covers that line. Judgment calls (run report): 'permits' alone
+# stands for 'permits and inspection'; roofing decking needs a per-sheet
+# price mention; roofing underlayment, flashing and ventilation need all
+# three words.
+_REMOVAL_OLD = (r"(?:remov\w*|haul(?:ing|ed)? away|dispos\w+|tear[- ]?out)"
+                r"[^.;]{0,40}(?:old|existing)|(?:old|existing)[^.;]{0,40}"
+                r"(?:remov\w*|haul(?:ed)? away|dispos\w+)")
+S11_LINE_PATTERNS = {
+    "HVAC": (("permits", (r"permits?",)),
+             ("old_unit_removal", (_REMOVAL_OLD,)),
+             ("thermostat", (r"thermostat",)),
+             ("ductwork", (r"duct(?:work|s)?\b",))),
+    "Plumbing": (("permits_inspection", (r"permits?",)),
+                 ("old_fixture_removal", (_REMOVAL_OLD,)),
+                 ("valves_supply_fittings", (r"valves?|supply lines?|fittings?",)),
+                 ("wall_patching", (r"patch\w*[^.;]{0,40}(?:walls?|drywall|access|openings?)|"
+                                    r"(?:walls?|drywall|access openings?)[^.;]{0,40}patch\w*",))),
+    "Electrical": (("permits_inspection", (r"permits?",)),
+                   ("utility_coordination", (r"meter (?:pull|reconnect\w*|disconnect\w*)|"
+                                             r"utility coordination|coordinat\w+ with (?:the )?"
+                                             r"(?:utility|oncor|centerpoint|power company)|"
+                                             r"(?:utility|oncor|centerpoint)[^.;]{0,40}"
+                                             r"(?:disconnect|reconnect)\w*",)),
+                   ("breakers_wiring_materials", (r"breakers?|wiring|materials",)),
+                   ("drywall_patching", (r"patch\w*[^.;]{0,40}drywall|drywall[^.;]{0,40}"
+                                         r"(?:patch\w*|repair\w*)",))),
+    "Roofing": (("permits", (r"permits?",)),
+                ("tear_off_disposal", (r"tear[- ]?off|(?:remov\w*|dispos\w+|haul\w*)[^.;]{0,40}"
+                                       r"(?:old|existing)\s+(?:roof\w*|shingles?|layers?)",)),
+                ("decking_per_sheet", (r"(?:deck(?:ing)?|plywood|osb)[^.;]{0,80}(?:per|a|each)\s+sheet|"
+                                       r"(?:per|a|each)\s+sheet[^.;]{0,80}(?:deck(?:ing)?|plywood|osb)",)),
+                ("underlayment_flashing_ventilation", (r"underlayment", r"flashing",
+                                                       r"ventilation|vents?\b"))),
+}
+_ESTIMATE_WORDS = (r"estimate|quote|proposal|install(?:ation)? (?:includes|package|price)|"
+                   r"includes|included|covers|covered")
+# S12 sales-visit question examples per trade (engine.S12_EXAMPLES).
+S12_PATTERNS = {
+    "HVAC": (r"load calculation|manual j",
+             r"duct(?:work)? inspection|inspect(?:ion of)? (?:the |your )?duct"),
+    "Plumbing": (r"tankless[^.;]{0,80}\btank\b|\btank\b[^.;]{0,80}tankless|"
+                 r"water heater siz\w+|siz\w+ (?:a |your |the )?(?:new )?water heater",
+                 r"camera inspection|sewer (?:line )?camera|video (?:sewer |pipe )?inspection|"
+                 r"camera[^.;]{0,30}sewer",
+                 r"water[- ]pressure test\w*|pressure test\w*"),
+    "Electrical": (r"load calculation|panel capacity|(?:panel|service) upgrade[^.;]{0,60}"
+                   r"(?:amp|load|capacity)",
+                   r"\bgfci\b|\bafci\b",
+                   r"\bev charg\w*|electric vehicle charg\w*|level 2 charg\w*"),
+    "Roofing": (r"(?:existing|old|how many) layers|layers of (?:shingles|roofing)|"
+                r"decking condition|condition of (?:the |your )?(?:roof )?deck\w*|"
+                r"inspect\w* (?:the |your )?deck\w*",
+                r"attic ventilation|ventilation check|attic vent\w*",
+                r"storm[- ]damage|hail damage|insurance claims?"),
+}
+
+
+def _estimate_line(t: str, patterns) -> str | None:
+    """The wording for one S11 line, or None: every pattern found within
+    200 characters of an estimate word."""
+    snippets = []
+    for pat in patterns:
+        found = None
+        for m in re.finditer(pat, t, re.I):
+            win = t[max(0, m.start() - 200):m.end() + 200]
+            if re.search(_ESTIMATE_WORDS, win, re.I):
+                found = _snip(t, m.start(), m.end(), pad=40)
+                break
+        if not found:
+            return None
+        if found not in snippets:
+            snippets.append(found)
+    return " / ".join(snippets)
+
+
 def scan_v214_statements(text: str) -> dict:
     """The Spec v2.14 website statements (C3.3, C4.5, S7, S8, S10-S13),
     each the matched wording or None. Judgment calls (see the run report):
@@ -553,26 +639,18 @@ def scan_v214_statements(text: str) -> dict:
             continue
         financing = _snip(t, m.start(), m.end(), pad=50)
         break
-    estimate_lines = {}
-    for key, pat in (("permits", r"permits?"),
-                     ("old_unit_removal", r"(?:removal|haul(?:ing)? away|dispos\w+)"
-                      r"[^.;]{0,40}(?:old|existing)|(?:old|existing)[^.;]{0,40}"
-                      r"(?:removal|removed|haul(?:ed)? away|dispos\w+)"),
-                     ("thermostat", r"thermostat"),
-                     ("ductwork", r"duct(?:work|s)?\b")):
-        found = None
-        for m in re.finditer(pat, t, re.I):
-            win = t[max(0, m.start() - 200):m.end() + 200]
-            if re.search(r"estimate|quote|proposal|install(?:ation)? (?:includes|package|price)|"
-                         r"includes|included", win, re.I):
-                found = _snip(t, m.start(), m.end(), pad=40)
-                break
-        estimate_lines[key] = found
-    sales_visit = []
-    for pat in (r"load calculation|manual j", r"duct(?:work)? inspection|inspect(?:ion of)? (?:the |your )?duct"):
-        hit = _first(pat, t)
-        if hit:
-            sales_visit.append(hit)
+    lines_by_trade = {trade: {key: _estimate_line(t, pats) for key, pats in spec}
+                      for trade, spec in S11_LINE_PATTERNS.items()}
+    visit_by_trade = {}
+    for trade, pats in S12_PATTERNS.items():
+        hits = []
+        for pat in pats:
+            hit = _first(pat, t)
+            if hit and hit not in hits:
+                hits.append(hit)
+        visit_by_trade[trade] = hits
+    estimate_lines = lines_by_trade["HVAC"]
+    sales_visit = visit_by_trade["HVAC"]
     return {
         "insurance": insurance,
         "financing": financing,
@@ -584,8 +662,12 @@ def scan_v214_statements(text: str) -> dict:
         "repair_or_replace": _first(r"repair or replace|replace or repair|"
                                     r"when to replace|time to replace|"
                                     r"should (?:i|you) (?:repair|replace)", t),
+        # HVAC keys kept for callers that read them directly; the per-trade
+        # results are in *_by_trade (S11 / S12 lists, Tim 2026-11-28).
         "estimate_lines": estimate_lines,
         "sales_visit": sales_visit,
+        "estimate_lines_by_trade": lines_by_trade,
+        "sales_visit_by_trade": visit_by_trade,
         "repair_warranty": _first(r"repair[^.;\n]{0,40}(?:warranty|guarantee)|"
                                   r"(?:warranty|guarantee)[^.;\n]{0,40}repairs?", t),
     }
@@ -1339,13 +1421,6 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                             yelp.get("founding_year_bio")))
     else:
         notes.append("Yelp: not readable — %s" % yelp.get("reason", ""))
-    notes.append("Google: no Google Places API read in this build (Spec "
-                 "v2.14 s.4 reads the Google listing through the Places API); "
-                 "Google is Not accessible for G1, G6.1, C1.1, C1.2, C1.4, "
-                 "C5.1, C5.2 and C6.1. Rendered Maps read: %s"
-                 % (gy["google"].get("reason") or
-                    ("read, not used for scoring (not the Places API route)"
-                     if gy["google"].get("accessible") else "not read")))
     reviews_ev = gy["reviews"]
     if reviews_ev.get("accessible"):
         notes.append("Reviews (%s): %s — %d reviews read, %d negative, "
@@ -1448,14 +1523,15 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         for line in ("registration", "transferable", "claim_line"):
             if scan["warranty_lines"].get(line):
                 s13_lines[line] = True
-    s11_covers = {k: None for k in ("permits", "old_unit_removal",
-                                    "thermostat", "ductwork")}
+    # S11 / S12 for the firm's trade (lists approved by Tim 2026-11-28).
+    s11_covers = {k: None for k, _p in S11_LINE_PATTERNS.get(trade, ())}
     s12_answers = []
     for _url, scan in page_scans:
-        for k, v in scan["v214"]["estimate_lines"].items():
+        by_trade = scan["v214"].get("estimate_lines_by_trade") or {}
+        for k, v in (by_trade.get(trade) or {}).items():
             if v and not s11_covers.get(k):
                 s11_covers[k] = v
-        for a in scan["v214"]["sales_visit"]:
+        for a in (scan["v214"].get("sales_visit_by_trade") or {}).get(trade) or []:
             if a not in s12_answers:
                 s12_answers.append(a)
 
@@ -1473,6 +1549,36 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         all_phones.append(yelp["phone"])
     site_name = pages["site_name"] if site_pages else None
     listing_name = listing["name"] if listing else None
+
+    # --- Google listing (Places API, Spec v2.14 s.4, s.13) ---------------
+    # The read made by the closed-status check is reused; a text search
+    # held in memory is re-classified with the phones read from the
+    # website. gf (Google's figures and wording) is used in memory to
+    # decide results and is never written: rows, notes and files carry
+    # only the place ID, the per-Item result, the Maps link and checked_at.
+    google = google_read_for(
+        firm, phones=website_phones if use_site else [],
+        websites=[website_url, pages["home_url"] if pages else None]
+        if use_site else [website_url])
+    gf = google.facts if google.found else {}
+    gy["google_read"] = google
+    if google.found:
+        notes.append("Google: Places API read — place ID %s (%s), %s, "
+                     "checked_at %s. Per-Item results are in the rows; "
+                     "Google's wording and figures are not stored (Spec "
+                     "v2.14 s.4)." % (google.place_id, google.place_id_source,
+                                      google.maps_url, google.checked_at))
+    else:
+        notes.append("Google: %s — %s. Google is Not accessible (Not "
+                     "confirmed) for G1, G6.1, C1.1, C1.2, C1.4, C5.1, C5.2 "
+                     "and C6.1 unless another source decides them."
+                     % ("no listing found" if google.status == "absent"
+                        else "not confirmed", google.reason))
+    if google.review_queue:
+        notes.append("Google place ID to the review queue (Spec s.13): %s; "
+                     "candidate place IDs: %s"
+                     % (google.review_queue["reason"],
+                        ", ".join(google.review_queue["candidate_place_ids"]) or "none"))
 
     # Licence (website first, then the listing description).
     website_licence = svc_scan["licence"] or home_scan["licence"]
@@ -1492,6 +1598,15 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         hours_text = "Listing hours (partial): %s" % ", ".join(sorted(listing_days))
     emergency = svc_scan["emergency"] or home_scan["emergency"] or \
         listing_scan["emergency"]
+    # Google listing hours (Places API): day-by-day when the listing has a
+    # weekly schedule. The website's own hours text wins for the evidence
+    # wording; Google's hours are never written (Spec s.4).
+    google_hours = (gf.get("hours") or {}) if gf else {}
+    if not hours_day_by_day and google_hours.get("day_by_day"):
+        hours_day_by_day = True
+        hours_text = ("day-by-day hours on the Google listing, place %s (%s, "
+                      "checked_at %s; %s)" % (google.place_id, google.maps_url,
+                                              google.checked_at, GOOGLE_NOT_STORED))
 
     # Founding years per source (llms.txt is the firm's own site).
     founding_years = {}
@@ -1529,6 +1644,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         names["meta"] = listing_name
     if yelp.get("accessible") and yelp.get("name"):
         names["yelp"] = yelp["name"]
+    if gf.get("name"):
+        names["google"] = gf["name"]   # engine writes only matches / differs
     # Closed flag. A closed firm is not audited (Spec v2.13 s.5): run_all
     # skips it before this point (closure_check). Kept for the record.
     closed_flag = None
@@ -1537,6 +1654,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
             closed_flag = "permanently closed (Meta listing)"
         elif listing["is_temporarily_closed"]:
             closed_flag = "temporarily closed (Meta listing)"
+    if not closed_flag and google.business_status in ("permanently closed",
+                                                      "temporarily closed"):
+        closed_flag = "%s (Google business status, place %s)" % (
+            google.business_status, google.place_id)
 
     # --- Listing Items G6.1 / G6.2 / G6.3 (Spec v2.14 s.6.3) -------------
     # Each platform is matched on its own: name (G1 normalisation) against
@@ -1551,7 +1672,9 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     if not ref_phones and not use_site and firm.get("phone_recorded"):
         ref_phones = {norm_phone(firm["phone_recorded"])} - {None}
 
-    def _listing_match(cand_name, cand_phone, cand_cats):
+    def _listing_match(cand_name, cand_phone, cand_cats, redact=False):
+        """redact=True (Google): the mismatch text names the field that
+        differs, never the listing's value (Spec s.4)."""
         name_ok = (norm_text(cand_name) == norm_text(ref_name)
                    if cand_name and ref_name else None)
         if not cand_phone:
@@ -1563,23 +1686,37 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         cat_ok = category_fits_trade(cand_cats, trade)
         mismatch = []
         if name_ok is False:
-            mismatch.append("listing name %r does not match %r" % (cand_name, ref_name))
+            mismatch.append("listing name differs from %r" % ref_name if redact else
+                            "listing name %r does not match %r" % (cand_name, ref_name))
         if phone_ok is False:
-            mismatch.append("listing phone %s is not the unique primary phone (%s)"
+            mismatch.append(("listing phone %s the unique primary phone (%s)"
+                             % ("is not published" if not cand_phone else "is not",
+                                ", ".join(sorted(ref_phones)) or "none"))
+                            if redact else
+                            "listing phone %s is not the unique primary phone (%s)"
                             % (cand_phone or "not published",
                                ", ".join(sorted(ref_phones)) or "none"))
         if cat_ok is False:
-            mismatch.append("listing categories (%s) do not fit %s"
+            mismatch.append("listing Primary Business Category does not fit %s" % trade
+                            if redact else
+                            "listing categories (%s) do not fit %s"
                             % (", ".join(cand_cats or []), trade))
         return {"name_match": name_ok, "phone_match": phone_ok,
                 "category_match": cat_ok, "mismatch": "; ".join(mismatch)}
 
-    # G6.1 Google: no Google Places API read in this build (gap).
-    g61 = {"status": "not_checked",
-           "reason": "no Google Places API read in the harness yet%s"
-           % ("; Google place ID on record: %s" % firm["google_place_id"]
-              if firm.get("google_place_id") else ""),
-           "search": "Google Places text search for name and town (not run)"}
+    # G6.1 Google: the Places API read (place ID confirmed by phone or
+    # website, Spec s.13). No service area is tested for Google (s.6.3).
+    if google.found:
+        g61 = {"status": "found",
+               "listing": {"place_id": google.place_id, "url": google.maps_url,
+                           "checked_at": google.checked_at}}
+        g61.update(_listing_match(gf.get("name"), gf.get("phone"),
+                                  gf.get("categories"), redact=True))
+    elif google.status == "absent":
+        g61 = {"status": "absent", "search": google.search}
+    else:
+        g61 = {"status": "not_checked", "reason": google.reason,
+               "search": google.search}
     # G6.2 Meta: the Meta place by place ID (Places CLI). With no place ID
     # the area's Meta place feed is not known to have been checked, unless
     # the firm or discovery record says it was (then absence is a Fail).
@@ -1623,8 +1760,11 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
             return True
         return None
 
-    # Rating platforms (C1.1, C1.2, C1.4): Meta and Yelp are read; Google
-    # is Not accessible until the Places API read exists.
+    # Rating platforms (C1.1, C1.2, C1.4): Meta, Yelp and Google (Places
+    # API). Google's rating and count are used here, in memory, and the
+    # engine writes only the result for them ("redacted", Spec s.4). The
+    # Places API omits rating and userRatingCount for a listing with no
+    # reviews, so a found listing with no count is read as 0 reviews.
     rating_platforms = {}
     if listing:
         rating_platforms["meta"] = {
@@ -1636,8 +1776,36 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
             "rating": yelp["rating"], "count": yelp["count"],
             "accessible": True, "identity_match": _identity_match(g63),
             "url": yelp.get("url")}
-    rating_platforms["google"] = {
-        "rating": None, "count": None, "accessible": False}
+    if google.found:
+        rating_platforms["google"] = {
+            "rating": gf.get("rating"), "count": gf.get("count") or 0,
+            "accessible": True, "identity_match": _identity_match(g61),
+            "url": google.maps_url, "redacted": True}
+    else:
+        rating_platforms["google"] = {
+            "rating": None, "count": None, "accessible": False}
+    if google.found:
+        # Which fields matched or differed — the storable per-Item result
+        # (Spec s.4); never the values themselves.
+        def _mw(ok):
+            return {True: "matched", False: "differs", None: "not compared"}[ok]
+        g_site = GP.norm_website(gf.get("website"))
+        ref_sites = {GP.norm_website(u) for u in
+                     (website_url, pages["home_url"] if pages else None)} - {None}
+        gcount = gf.get("count") or 0
+        google.field_results = {
+            "name": _mw(g61.get("name_match")),
+            "phone": _mw(g61.get("phone_match")),
+            "primary_business_category": {True: "fits the trade", False: "does not fit the trade",
+                                          None: "not shown"}[g61.get("category_match")],
+            "website": ("not shown" if not g_site else
+                        _mw(g_site in ref_sites) if ref_sites else "not compared"),
+            "rating": "read" if gf.get("rating") is not None else "not shown",
+            "review_count": ("none" if not gcount else
+                             "%d or more" % 100 if gcount >= 100 else "fewer than 100"),
+            "hours": "day-by-day read" if google_hours.get("day_by_day") else "not shown",
+            "business_status": google.business_status or "not shown",
+        }
     own_site_rating = svc_scan["rating"] if svc_scan["rating"] is not None \
         else home_scan["rating"]
     own_site_count = svc_scan["rating_count"] if svc_scan["rating_count"] is not None \
@@ -1652,12 +1820,15 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         listing_names["meta"] = listing_name
     if yelp.get("accessible") and yelp.get("name"):
         listing_names["yelp"] = yelp["name"]
+    if gf.get("name"):
+        listing_names["google"] = gf["name"]   # never written (engine redacts)
     site_text = " ".join(filter(None, [pages.get("home_text") if site_pages else "",
                                        pages.get("service_text") if site_pages else "",
                                        pages.get("contact_text") if site_pages else ""]))
     listing_phones = {norm_phone(p) for p in
                       ([listing["phone"]] if listing else []) +
-                      ([yelp.get("phone")] if yelp.get("accessible") else [])} - {None}
+                      ([yelp.get("phone")] if yelp.get("accessible") else []) +
+                      ([gf.get("phone")] if gf.get("phone") else [])} - {None}
     listing_addresses = []
     if listing and listing.get("address"):
         a = listing["address"]
@@ -1665,6 +1836,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                                  or a.get("line1") or "" if isinstance(a, dict) else str(a))
     if yelp.get("accessible") and yelp.get("address"):
         listing_addresses.append(yelp["address"])
+    if gf.get("address"):
+        listing_addresses.append(gf["address"])
     identity_ev = {
         "website_name": site_name,
         "listing_names": listing_names,
@@ -1767,15 +1940,17 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                  "pages_read": pages_read},
         "C4.6": dict(wy, accessible=site_pages, reason=no_site,
                      pages_read=pages_read),
-        "C5.1": {"hours": {"accessible": bool(site_pages or listing),
+        "C5.1": {"hours": {"accessible": bool(site_pages or listing or google.found),
                            "day_by_day": hours_day_by_day,
                            "partial": hours_partial and not hours_day_by_day,
                            "text": hours_text or "",
                            "emergency_claim_verified": bool(emergency),
                            "emergency_claim": emergency or ""}},
-        "C5.2": {"hours_consistency": {"accessible": bool(site_pages or listing),
+        "C5.2": {"hours_consistency": {"accessible": bool(site_pages or listing or google.found),
                                        "verified_24h_claim": emergency if hours_day_by_day else None}},
-        "C6.1": {"phones": all_phones},
+        "C6.1": {"phones": all_phones,
+                 # Google's phone decides the result; the engine never writes it.
+                 "redacted_phones": {"google": gf["phone"]} if gf.get("phone") else {}},
         "C6.2": {"founding_years": founding_years},
         "G1": {"names": names},
         "C7.1": {"robots_txt": pages["robots"] if site_pages else
@@ -1834,9 +2009,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     # Source URL per row (for audit-data.json).
     meta_ref = "Meta place %s" % place_id if place_id else "no Meta listing"
     yelp_ref = "Yelp %s" % yelp["url"] if yelp.get("accessible") else "Yelp not readable"
-    google_ref = ("Google place %s (not read: no Places API read yet)"
-                  % firm["google_place_id"] if firm.get("google_place_id")
-                  else "Google not read (no Places API read yet)")
+    google_ref = google.ref()
     reviews_ref = ("Birdeye %s" % reviews_ev["url"]
                    if reviews_ev.get("accessible") and
                    reviews_ev.get("source") == "birdeye"
@@ -1849,7 +2022,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     pages_ref = "; ".join(pages_read)
     source_map = {
         "C1.1": "%s; %s; %s" % (meta_ref, yelp_ref, google_ref),
-        "C1.2": "%s; %s; %s" % (home_url or "no readable website", meta_ref, yelp_ref),
+        "C1.2": "%s; %s; %s; %s" % (home_url or "no readable website", meta_ref,
+                                    yelp_ref, google_ref),
         "C1.3": reviews_ref,
         "C1.4": "%s; %s; %s" % (meta_ref, yelp_ref, google_ref),
         "C2.1": c2_url, "C2.2": c2_url, "C2.3": c2_url, "C2.4": c2_url,
@@ -1866,11 +2040,13 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "C4.4": c2_url or home_url,
         "C4.5": financing_url or pages_ref,
         "C4.6": wy["url"] or pages_ref,
-        "C5.1": "%s; %s" % (home_url or "no readable website", meta_ref),
-        "C5.2": "%s; %s" % (home_url or "no readable website", meta_ref),
-        "C6.1": "%s; %s; %s" % (home_url or "no readable website", meta_ref, yelp_ref),
+        "C5.1": "%s; %s; %s" % (home_url or "no readable website", meta_ref, google_ref),
+        "C5.2": "%s; %s; %s" % (home_url or "no readable website", meta_ref, google_ref),
+        "C6.1": "%s; %s; %s; %s" % (home_url or "no readable website", meta_ref,
+                                    yelp_ref, google_ref),
         "C6.2": "%s; %s" % (home_url, meta_ref),
-        "G1": "%s; %s; %s" % (home_url or "no readable website", meta_ref, yelp_ref),
+        "G1": "%s; %s; %s; %s" % (home_url or "no readable website", meta_ref,
+                                  yelp_ref, google_ref),
         "C7.1": pages["robots"]["url"] if site_pages else "",
         "C7.2": home_url,
         "C7.3": "%s; %s" % (home_url, svc_url or "no separate service page") if site_pages else "",
@@ -2103,6 +2279,17 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
     delivery_filename = "%s__delivery-check.json" % prefix
     primary_email, primary_email_source = _run_record_primary_email(
         delivery)
+    # Google listing (Spec v2.14 s.4): only the place ID, the per-Item
+    # result, the Maps link and checked_at are written.
+    google = (gy or {}).get("google_read")
+    google_items = ("G1", "G6.1", "C1.1", "C1.2", "C1.4", "C5.1", "C5.2", "C6.1")
+    if google is not None:
+        google.item_results = {r.item_id: r.result for r in result.rows
+                               if r.row_type == "Item" and r.item_id in google_items}
+        for r in list(result.rows) + list(result.human_review):
+            r.evidence = GP.sanitise(r.evidence, google)
+        notes = [GP.sanitise(n, google) for n in notes]
+    google_stored = google.stored() if google is not None else None
     run_record = {
         "run_id": RUN_ID,
         "firm_id": firm["firm_id"],
@@ -2125,7 +2312,12 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         "website_home": (pages["home_url"] if pages else None),
         "service_page": (pages["service_url"] if pages else None),
         "meta_place_id": (listing["place_id"] if listing else None),
-        "google_place_id": firm.get("google_place_id"),
+        # A recorded place ID is never overwritten (Spec s.13); one found
+        # by text search (phone or website match) is reported here, with
+        # how it was found in google_listing.place_id_source.
+        "google_place_id": firm.get("google_place_id") or (
+            google.place_id if google is not None and google.found else None),
+        "google_listing": google_stored,
         "service_type": firm.get("service_type") or "not_set",
         # Spec v2.14 s.13 run-block fields: no_readable_website (true when
         # the firm is scored under the No readable website rule, s.5) and
@@ -2154,7 +2346,7 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
                      "url": gy["yelp"].get("url"),
                      "rating": gy["yelp"].get("rating"),
                      "count": gy["yelp"].get("count")},
-            "google": {"accessible": False},
+            "google": google_stored or {"status": "not_checked"},
             "reviews": {"source": gy["reviews"].get("source"),
                         "accessible": bool(gy["reviews"].get("accessible")),
                         "url": gy["reviews"].get("url"),
@@ -2265,25 +2457,73 @@ def validate(defs: Definitions) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# Google reads per firm_id for this process: the closed-status check reads
+# Google first and the audit reuses that read (one Places call per firm).
+# In memory only — Google's figures never leave this process (Spec s.4).
+_GOOGLE_READS: dict = {}
+# Firms whose sources disagree on whether they are closed (Spec v2.13 s.13
+# 'Firm status': the review queue; the firm is not marked closed).
+_CLOSURE_REVIEW: list = []
+
+
+def google_read_for(firm: dict, phones=None, websites=None):
+    """The firm's Google read (google_places.GoogleRead), cached per firm.
+    The firm record's phone and website, plus any read from the website,
+    are the place-ID match keys (Spec s.13 'Google place ID')."""
+    fid = firm.get("firm_id")
+    phones = [p for p in [firm.get("phone_recorded"), firm.get("phone")] +
+              list(phones or []) if p]
+    websites = [w for w in [firm.get("website")] + list(websites or []) if w]
+    town = firm.get("town") or TOWN
+    read = _GOOGLE_READS.get(fid)
+    if read is None:
+        read = GP.read_google_listing(firm["name"], town,
+                                      firm.get("google_place_id"),
+                                      phones, websites)
+    else:
+        read = GP.reresolve(read, firm["name"], town, phones, websites)
+    _GOOGLE_READS[fid] = read
+    return read
+
+
 def closure_check(firm: dict) -> dict | None:
-    """Spec v2.13 s.5: a closed firm is not audited. Reads the firm's
-    listing (status check only) before any audit work. Returns
-    {"firm_status", "source", "checked_at"} when the listing shows the firm
-    permanently or temporarily closed, else None (open, or no readable
-    listing — an unreadable listing never marks a firm closed)."""
+    """Spec v2.13 s.5: a closed firm is not audited. Reads the firm's Meta
+    place listing and its Google business status (Places API) before any
+    audit work. Returns {"firm_status", "source", "checked_at"} when a
+    readable source shows the firm permanently or temporarily closed and
+    no readable source shows it open, else None (open, or no readable
+    source — an unreadable source never marks a firm closed). When sources
+    disagree the firm is not marked closed and the disagreement goes to the
+    review queue (_CLOSURE_REVIEW, written to closed-firms.json)."""
     notes: list = []
     listing = fetch_listing(firm.get("meta_place_id") or firm.get("place_id"),
                             notes)
-    if not listing:
+    statuses = {}
+    if listing:
+        if listing.get("is_permanently_closed"):
+            statuses["Meta place listing"] = "permanently closed"
+        elif listing.get("is_temporarily_closed"):
+            statuses["Meta place listing"] = "temporarily closed"
+        else:
+            statuses["Meta place listing"] = "open"
+    google = google_read_for(firm)
+    if google.found and google.business_status:
+        # The result only (open / closed) is recorded, with the place ID.
+        statuses["Google business status (place %s)" % google.place_id] = \
+            google.business_status
+    closed = {s: v for s, v in statuses.items() if v != "open"}
+    if not closed:
         return None
-    if listing.get("is_permanently_closed"):
-        status = "permanently closed"
-    elif listing.get("is_temporarily_closed"):
-        status = "temporarily closed"
-    else:
+    if len(set(statuses.values())) > 1:
+        _CLOSURE_REVIEW.append({
+            "firm_id": firm["firm_id"], "name": firm.get("name"),
+            "statuses": statuses, "checked_at": RUN_DATE,
+            "reason": "sources disagree on whether the firm is closed; not "
+                      "marked closed by the audit (Spec v2.13 s.5, s.13)"})
         return None
     return {"firm_id": firm["firm_id"], "name": firm.get("name"),
-            "firm_status": status, "source": "Meta place listing",
+            "firm_status": next(iter(closed.values())),
+            "source": "; ".join(sorted(closed)),
             "checked_at": RUN_DATE}
 
 
@@ -2433,7 +2673,12 @@ def run_all(firm_ids: list | None = None, resume: bool = False,
     # Closed firms are recorded for the firm list (firm_status), never audited.
     with open(os.path.join(out_root, "closed-firms.json"), "w",
               encoding="utf-8") as fh:
-        json.dump({"spec": "v2.13 s.5", "closed": closed}, fh, indent=2)
+        json.dump({"spec": "v2.13 s.5", "closed": closed,
+                   # Sources that disagree on closure: for a person to
+                   # decide (Spec s.13 'Firm status'); not marked closed.
+                   "review_queue": [r for r in _CLOSURE_REVIEW
+                                    if r["firm_id"] in {f["firm_id"] for f in firms}]},
+                  fh, indent=2)
     # Commercial-only firms are recorded, never audited (Spec v2.14 s.13).
     with open(os.path.join(out_root, "excluded-firms.json"), "w",
               encoding="utf-8") as fh:
@@ -2582,7 +2827,8 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
               if any(r["item_id"] == "C1.3" and r["result"] == "Not accessible"
                      for r in s["rows"] if r["row_type"] == "Item")]
     lines.append("- **Yelp listing read for %d of %d firms** (browser page-text "
-                 "service; direct HTTP to yelp.com returns 403). The Yelp "
+                 "service, or a Playwright rendered read where it is "
+                 "unavailable; direct HTTP to yelp.com returns 403). The Yelp "
                  "description/specialties text is supporting evidence for "
                  "C2.2 install and repair (service-page only in v2.1), and "
                  "the Yelp rating is the second independent platform for "
@@ -2593,12 +2839,14 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
                  "firms." % (len(reviews_ok), len(summaries), len(c13_na)))
     lines.append("- **C2.2 passes for %d of %d firms** (first run: 0/19)."
                  % (len(g2_pass), len(summaries)))
-    lines.append("- **Google has no independent read** on the routes available "
-                 "to this build: the Google Business Profile page is a "
-                 "JavaScript app with no extractable page text, and web search "
-                 "only returns the firm's own site quoting its Google rating "
-                 "(the firm's claim, already captured by the website scan). "
-                 "A Google read needs a Places API key or a renderer.")
+    google_ok = [s for s in summaries
+                 if ((s.get("google_yelp") or {}).get("google") or {}).get("status") == "found"]
+    lines.append("- **Google listing read for %d of %d firms** through the "
+                 "Google Places API (place details; place ID recorded, or "
+                 "found by text search and accepted only on a phone or "
+                 "website match). Only the place ID, the per-Item result, "
+                 "the Maps link and checked_at are stored (Spec v2.14 s.4)."
+                 % (len(google_ok), len(summaries)))
     lines.append("")
     lines.append("## Agent observation (MUSE-SPARK)")
     lines.append("")
@@ -2697,15 +2945,19 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
                  "in this run, and the audit is unverified for that firm "
                  "(no grade assigned until a re-check verifies the site), "
                  "not flagged No readable website.")
-    lines.append("- **Google listing (Spec v2.14 s.4):** no Google Places "
-                 "API read in this build, so Google is Not accessible for "
-                 "G1, G6.1, C1.1, C1.2, C1.4, C5.1, C5.2 and C6.1; G6.1 is "
-                 "Not confirmed for every firm.")
+    lines.append("- **Google listing (Spec v2.14 s.4):** read through the "
+                 "Google Places API when GOOGLE_PLACES_API_KEY is set; "
+                 "without it, or when a call fails or the place ID goes to "
+                 "the review queue, Google is Not accessible for G1, G6.1, "
+                 "C1.1, C1.2, C1.4, C5.1, C5.2 and C6.1 (G6.1 Not confirmed).")
     lines.append("- **Meta place feed (G6.2):** read by Meta place ID only; "
                  "a firm with no place ID is Not confirmed (the area feed "
                  "is not known to have been checked).")
-    lines.append("- **Yelp (G6.3):** web search; an empty or failed search "
-                 "is Not confirmed, not Missing.")
+    lines.append("- **Yelp (G6.3):** web search; the page is read with the "
+                 "browser page-text service, or a Playwright rendered read "
+                 "where that service is unavailable. An empty or failed "
+                 "search, or a block or CAPTCHA, is Not confirmed, not "
+                 "Missing.")
     lines.append("- **S9 Bing Places and Apple Maps:** Not checked for every "
                  "firm (no automatic check yet).")
     lines.append("")

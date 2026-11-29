@@ -221,6 +221,17 @@ PLATFORM_NAMES = {"google": "Google Business Profile", "meta": "Meta place",
 # The independent platforms for C1.1, C1.2 and C1.4 (Spec s.6.1).
 REVIEW_PLATFORMS = ("google", "meta", "yelp")
 REVIEW_VOLUME_THRESHOLD = 100   # provisional (Spec s.6.1)
+# Platforms whose listing content may not be stored (Spec v2.14 s.4: for a
+# Google listing the audit stores the place ID, the per-Item result, the
+# Maps link and checked_at — not Google's wording or figures). The engine
+# uses their figures to decide a result but never writes them into a row's
+# evidence text.
+REDACTED_PLATFORMS = ("google",)
+GOOGLE_NOT_STORED = "Google's figures and wording are not stored (Spec v2.14 s.4)"
+
+
+def _redacted(platform: str, v: Optional[Dict[str, Any]] = None) -> bool:
+    return platform in REDACTED_PLATFORMS or bool((v or {}).get("redacted"))
 
 # The thirteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
 SUGGESTION_CODES: Dict[str, str] = {
@@ -264,9 +275,46 @@ SECTION_4_SUGGESTIONS: Dict[str, tuple] = {
              "C3.2 BBB accreditation and rating consistent with bbb.org"),
 }
 
-# S11 estimate lines (HVAC, Spec s.9). The lists for the other trades are
-# to be set in Licensed Home Trade Field Mapping Rev 15.
-S11_HVAC_LINES = ("permits", "old_unit_removal", "thermostat", "ductwork")
+# S11 estimate lines per trade (Spec s.4.3 rule 8, s.9; the HVAC list is
+# the Spec's, the plumbing, electrical and roofing lists were approved by
+# Tim 2026-11-28 for Licensed Home Trade Field Mapping Rev 15). S11 is
+# Observed when the website states, for each line of the firm's trade,
+# whether an installation estimate covers it. (key, label) pairs.
+S11_LINES = {
+    "HVAC": (("permits", "permits"),
+             ("old_unit_removal", "removal of the old unit"),
+             ("thermostat", "thermostat"),
+             ("ductwork", "ductwork")),
+    "Plumbing": (("permits_inspection", "permits and inspection"),
+                 ("old_fixture_removal", "removal and disposal of the old "
+                  "fixture or water heater"),
+                 ("valves_supply_fittings", "new valves, supply lines and fittings"),
+                 ("wall_patching", "patching walls or access openings")),
+    "Electrical": (("permits_inspection", "permits and inspection"),
+                   ("utility_coordination", "utility coordination (meter pull "
+                    "or reconnect)"),
+                   ("breakers_wiring_materials", "breakers, wiring and materials"),
+                   ("drywall_patching", "patching drywall")),
+    "Roofing": (("permits", "permits"),
+                ("tear_off_disposal", "tear-off and disposal of old layers"),
+                ("decking_per_sheet", "decking replacement (price per sheet)"),
+                ("underlayment_flashing_ventilation", "underlayment, flashing "
+                 "and ventilation")),
+}
+S11_HVAC_LINES = tuple(k for k, _ in S11_LINES["HVAC"])
+# S12 sales-visit question examples per trade (approved by Tim 2026-11-28).
+# S12 is Observed when the website answers at least one of them.
+S12_EXAMPLES = {
+    "HVAC": ("load calculation", "ductwork inspection"),
+    "Plumbing": ("water heater sizing (tank vs tankless)",
+                 "camera inspection of the sewer line", "water-pressure test"),
+    "Electrical": ("panel capacity and load calculation for an upgrade",
+                   "code updates (GFCI/AFCI) the job will trigger",
+                   "EV-charger circuit needs"),
+    "Roofing": ("how many existing layers and the decking condition",
+                "attic ventilation check",
+                "storm-damage inspection and help with insurance claims"),
+}
 # S13 lines: the retired six-line card's other four lines (Spec s.6.7).
 S13_LINES = ("repair_warranty", "registration", "transferable", "claim_line")
 
@@ -476,6 +524,22 @@ def check_g1_exact_name(ev: Dict[str, Any], defs: Definitions) -> Row:
             names[src] = val
     readable = len(names)
     distinct = {norm_text(v) for v in names.values()}
+    # The reference name a redacted platform's name is compared with: the
+    # website's, else the first other source's.
+    shown = {s: v for s, v in names.items() if not _redacted(s)}
+    ref = names.get("website") or (shown[sorted(shown)[0]] if shown else None)
+
+    def desc():
+        parts = []
+        for s, v in sorted(names.items()):
+            if _redacted(s):
+                same = ref is not None and norm_text(v) == norm_text(ref)
+                parts.append("%s: name %s (%s)" % (
+                    s, "matches %s" % ("the website" if names.get("website") else "the other sources")
+                    if same else "differs", GOOGLE_NOT_STORED))
+            else:
+                parts.append("%s: %s" % (s, v))
+        return "; ".join(parts)
     if readable < 2:
         return _item("G1", NOT_ACCESSIBLE,
                      "Only %d source(s) readable for the name (%s) — cannot verify "
@@ -487,7 +551,7 @@ def check_g1_exact_name(ev: Dict[str, Any], defs: Definitions) -> Row:
     if len(distinct) == 1:
         return _item("G1", PASS,
                      "Name identical on %d checked sources: %s"
-                     % (readable, "; ".join("%s: %s" % kv for kv in sorted(names.items()))),
+                     % (readable, desc()),
                      defs)
     if ev.get("mapping_page"):
         return _item("G1", PASS,
@@ -495,8 +559,7 @@ def check_g1_exact_name(ev: Dict[str, Any], defs: Definitions) -> Row:
                      "explains it: %s" % ev["mapping_page"],
                      defs)
     return _item("G1", MISSING,
-                 "Name differs on checked sources: %s"
-                 % "; ".join("%s: %s" % kv for kv in sorted(names.items())),
+                 "Name differs on checked sources: %s" % desc(),
                  defs)
 
 
@@ -540,8 +603,14 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
         criteria.append(("service area", ev.get("service_area_match")))
     failed = [c for c, ok in criteria if ok is False]
     unknown = [c for c, ok in criteria if ok is None]
-    found_text = "%s listing %s (%s)" % (pname, listing.get("name") or "",
-                                         ref or "no link recorded")
+    if _redacted(platform):
+        found_text = "%s listing, place ID %s (%s; checked_at %s; %s)" % (
+            pname, listing.get("place_id") or "not recorded",
+            listing.get("url") or "no link recorded",
+            listing.get("checked_at") or "not recorded", GOOGLE_NOT_STORED)
+    else:
+        found_text = "%s listing %s (%s)" % (pname, listing.get("name") or "",
+                                             ref or "no link recorded")
     if failed:
         return _item(item_id, MISSING,
                      "%s found but does not match on: %s%s."
@@ -577,7 +646,18 @@ def check_g63_yelp(ev, defs):
 
 
 def _platform_desc(src: str, v: Dict[str, Any]) -> str:
+    if _redacted(src, v):
+        return "%s: rating and review count read through the Places API (%s; %s)" % (
+            src, v.get("url") or "no link recorded", GOOGLE_NOT_STORED)
     return "%s: %s on %s" % (src, v.get("rating"), v.get("count"))
+
+
+def _count_desc(src: str, v: Dict[str, Any]) -> str:
+    if _redacted(src, v):
+        return "%s: %s %d reviews (%s)" % (
+            src, "at least" if (v.get("count") or 0) >= REVIEW_VOLUME_THRESHOLD
+            else "fewer than", REVIEW_VOLUME_THRESHOLD, GOOGLE_NOT_STORED)
+    return "%s: %s reviews" % (src, v.get("count"))
 
 
 def check_c11_rating_readable(ev: Dict[str, Any], defs: Definitions) -> Row:
@@ -660,12 +740,17 @@ def check_c12_rating_figures(ev: Dict[str, Any], defs: Definitions) -> Row:
         for src, v in sorted(read.items()):
             wr, pr = website.get("rating"), v.get("rating")
             if wr != pr:
+                shows = ("a different rating (read through the Places API, "
+                         "%s; %s)" % (v.get("url") or "no link recorded",
+                                      GOOGLE_NOT_STORED)
+                         if _redacted(src, v) else
+                         "%s on %s reviews" % (pr, v.get("count")))
                 return _item("C1.2", MISSING,
                              "Website claims a customer review rating of %s, "
-                             "while the %s profile shows %s on %s reviews. "
+                             "while the %s profile shows %s. "
                              "The figures conflict, so a Shopping Agent cannot "
                              "tell which is current."
-                             % (wr, src, pr, v.get("count")), defs)
+                             % (wr, src, shows), defs)
     ratings = {v.get("rating") for v in read.values()}
     if len(ratings) > 1:
         return _item("C1.2", PASS_WITH_WARNING,
@@ -717,14 +802,14 @@ def check_c14_review_volume(ev: Dict[str, Any], defs: Definitions) -> Row:
     big = {s: v for s, v in read.items()
            if v.get("count") >= REVIEW_VOLUME_THRESHOLD}
     qualifying = {s: v for s, v in big.items() if v.get("identity_match") is True}
-    desc = "; ".join("%s: %s reviews" % (s, v.get("count"))
-                     for s, v in sorted(read.items()))
+    desc = "; ".join(_count_desc(s, v) for s, v in sorted(read.items()))
     if qualifying:
         src, v = sorted(qualifying.items(), key=lambda kv: -kv[1]["count"])[0]
         return _item("C1.4", PASS,
                      "%s reviews on %s, whose listing has the firm's name and "
                      "phone (counts per platform, not added: %s)."
-                     % (v["count"], src, desc), defs)
+                     % ("At least %d" % REVIEW_VOLUME_THRESHOLD if _redacted(src, v)
+                        else v["count"], src, desc), defs)
     unconfirmed = {s: v for s, v in big.items() if v.get("identity_match") is None}
     if unconfirmed:
         return _item("C1.4", NOT_ACCESSIBLE,
@@ -994,16 +1079,34 @@ def check_c61_phone(ev: Dict[str, Any], defs: Definitions) -> Row:
     """C6.1 one unique primary phone number everywhere — 3 points."""
     phones = {norm_phone(p) for p in (ev.get("phones") or [])}
     phones.discard(None)
-    if not phones:
+    # Phones read on a redacted platform (Google): used to decide, never
+    # written. {platform: phone}.
+    hidden = {s: norm_phone(p) for s, p in (ev.get("redacted_phones") or {}).items()}
+    hidden = {s: p for s, p in hidden.items() if p}
+    extra = sorted(s for s, p in hidden.items() if p not in phones)
+    if not phones and not hidden:
         return _item("C6.1", NOT_ACCESSIBLE,
                      "No phone number readable on any checked source.", defs)
-    if len(phones) > 1:
+    hidden_note = "".join(
+        "; %s listing phone %s (%s)" % (s, "is the same number" if p in phones
+                                        else "is a different number", GOOGLE_NOT_STORED)
+        for s, p in sorted(hidden.items()))
+    if phones:
+        distinct = len(phones) + len({hidden[s] for s in extra})
+    else:
+        distinct = len(set(hidden.values()))
+    if distinct > 1:
         return _item("C6.1", MISSING,
-                     "More than one distinct phone number: %s."
-                     % ", ".join(sorted(phones)), defs)
+                     "More than one distinct phone number: %s%s."
+                     % (", ".join(sorted(phones)) or "none on the other sources",
+                        hidden_note), defs)
+    if not phones:
+        return _item("C6.1", PASS,
+                     "One unique primary phone number, read on %s only%s."
+                     % (", ".join(sorted(hidden)), hidden_note), defs)
     return _item("C6.1", PASS,
-                 "One unique primary phone number everywhere: %s."
-                 % next(iter(phones)), defs)
+                 "One unique primary phone number everywhere: %s%s."
+                 % (next(iter(phones)), hidden_note), defs)
 
 
 def check_c62_founding_year(ev: Dict[str, Any], defs: Definitions) -> Row:
@@ -1268,7 +1371,8 @@ def _statement_suggestion(sid: str, ev: Dict[str, Any], what: str,
     lv = ev or {}
     if hvac_only and (lv.get("trade") or "HVAC") != "HVAC":
         return _suggestion(sid, NOT_CHECKED,
-                           "HVAC only; not checked for %s firms." % lv.get("trade"),
+                           "Does not apply: HVAC only; recorded as Not checked "
+                           "for %s firms." % lv.get("trade"),
                            defs)
     if not lv.get("accessible", False):
         return _suggestion(sid, NOT_CHECKED,
@@ -1325,25 +1429,25 @@ def check_suggestion_repair_or_replace(ev: Dict[str, Any], defs: Definitions) ->
 
 def check_suggestion_install_estimate(ev: Dict[str, Any], defs: Definitions) -> Row:
     """S11 Installation estimate contents: Observed if the website states,
-    for each of permits, removal of the old unit, thermostat and ductwork,
-    whether an installation estimate covers it (HVAC). The lists for the
-    other trades are to be set in Licensed Home Trade Field Mapping Rev 15,
-    so S11 is Not checked for them until then."""
+    for each line of the firm's trade (S11_LINES — HVAC: permits, removal
+    of the old unit, thermostat, ductwork; plumbing, electrical and roofing
+    lists approved by Tim 2026-11-28), whether an installation estimate
+    covers it. A trade with no list is Not checked."""
     lv = ev or {}
     trade = lv.get("trade") or "HVAC"
-    if trade != "HVAC":
+    lines = S11_LINES.get(trade)
+    if not lines:
         return _suggestion("install_estimate_contents", NOT_CHECKED,
-                           "The estimate lines for %s are not set yet "
-                           "(Licensed Home Trade Field Mapping Rev 15)." % trade, defs)
+                           "No installation estimate lines are set for %s." % trade,
+                           defs)
     if not lv.get("accessible", False):
         return _suggestion("install_estimate_contents", NOT_CHECKED,
                            "Installation estimate contents could not be checked: %s"
                            % lv.get("reason", ""), defs)
     covers = lv.get("covers") or {}
-    stated = [k for k in S11_HVAC_LINES if covers.get(k)]
-    missing = [k for k in S11_HVAC_LINES if not covers.get(k)]
-    detail = "; ".join("%s: %s" % (k, "stated" if covers.get(k) else "not stated")
-                       for k in S11_HVAC_LINES)
+    missing = [k for k, _ in lines if not covers.get(k)]
+    detail = "; ".join("%s: %s" % (label, "stated" if covers.get(k) else "not stated")
+                       for k, label in lines)
     if not missing:
         return _suggestion("install_estimate_contents", OBSERVED,
                            "The website states what an installation estimate "
@@ -1354,15 +1458,15 @@ def check_suggestion_install_estimate(ev: Dict[str, Any], defs: Definitions) -> 
 
 
 def check_suggestion_sales_visit(ev: Dict[str, Any], defs: Definitions) -> Row:
-    """S12 Answers to sales-visit questions (HVAC examples: load
-    calculation, ductwork inspection). Not checked for the other trades
-    until their lists are set (Field Mapping Rev 15)."""
+    """S12 Answers to sales-visit questions: Observed when the website
+    answers at least one common sales-visit question for the firm's trade
+    (S12_EXAMPLES, approved by Tim 2026-11-28). A trade with no list is Not
+    checked."""
     lv = dict(ev or {})
     trade = lv.get("trade") or "HVAC"
-    if trade != "HVAC":
+    if trade not in S12_EXAMPLES:
         return _suggestion("sales_visit_answers", NOT_CHECKED,
-                           "The sales-visit questions for %s are not set yet "
-                           "(Licensed Home Trade Field Mapping Rev 15)." % trade, defs)
+                           "No sales-visit questions are set for %s." % trade, defs)
     answers = lv.get("answers") or []
     if answers and not lv.get("statement"):
         lv["statement"] = "; ".join(answers)
@@ -1541,7 +1645,8 @@ def identity_check(ev: Dict[str, Any]) -> Dict[str, Any]:
     other_location = bool(ev.get("website_other_location"))
     different = (not variant) or other_location
     names_desc = "website %r; listings %s" % (
-        site, ", ".join("%s %r" % kv for kv in sorted(listings.items())))
+        site, ", ".join(("%s (name not stored, Spec v2.14 s.4)" % k) if _redacted(k)
+                        else "%s %r" % (k, v) for k, v in sorted(listings.items())))
     if tied:
         return {"not_confirmed": False, "decided": True, "human_review": False,
                 "note": "Website tied to a listing by %s (%s)."
