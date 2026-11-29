@@ -25,8 +25,13 @@ HOW THE DATA IS READ (in order, per source):
     HTTP is NOT used for Yelp: the page is publicly readable in a browser
     and the page-text service is the browser route, not a workaround — the
     read is recorded with its method, source URL, and date, and no
-    login/paywall/CAPTCHA is bypassed.
-  * Google Business Profile — read with the headless renderer
+    login/paywall/CAPTCHA is bypassed. Where the browser-service CLI is
+    unavailable (Railway), the page is read with a Playwright rendered
+    read instead (read_yelp_page, added 2026-11-28): one ordinary page
+    load, and a block or CAPTCHA page stops the Yelp read (Not accessible).
+  * Google Business Profile — from Spec v2.14 read through the Google
+    Places API by the runner (google_places.py); the rendered-Maps reader
+    below is no longer called. Historical note: read with the headless renderer
     (`fetch_google_listing`, added 2026-11-16): the Maps page is a
     JavaScript app, so the direct fetcher gets no usable HTML and the
     browser page-text service returns no extractable content (verified
@@ -84,6 +89,7 @@ source URL + date + exact wording/figure, or it is Not accessible.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from datetime import date
@@ -145,20 +151,29 @@ def browser_open(url: str) -> str:
 _YELP_BIZ_RE = re.compile(r"https://www\.yelp\.com/biz/[A-Za-z0-9_-]+")
 
 
-def find_yelp_urls(firm_name: str, town: str = "Coppell") -> List[str]:
-    """The firm's Yelp business URLs from a web search, in order. The
-    search can return a different location of the same firm (e.g. Airtron
-    Austin for Airtron Dallas), so callers must verify each candidate's
-    name before using it."""
+def search_yelp_urls(firm_name: str, town: str = "Coppell") -> tuple:
+    """(searched, urls): the firm's Yelp business URLs from a web search,
+    in order, and whether the search returned any result text at all. An
+    empty result text means the search could not be relied on (it failed
+    or returned nothing), so Yelp was not checked; result text with no
+    Yelp business URL means Yelp was searched and has no listing for the
+    firm (Spec v2.14 s.4.3 rule 2). The search can return a different
+    location of the same firm (e.g. Airtron Austin for Airtron Dallas), so
+    callers must verify each candidate's name before using it."""
     text = web_search("%s Yelp %s TX" % (firm_name, town))
     if not text:
-        return []
+        return False, []
     seen, out = set(), []
     for m in _YELP_BIZ_RE.finditer(text):
         if m.group(0) not in seen:
             seen.add(m.group(0))
             out.append(m.group(0))
-    return out
+    return True, out
+
+
+def find_yelp_urls(firm_name: str, town: str = "Coppell") -> List[str]:
+    """The firm's Yelp business URLs from a web search, in order."""
+    return search_yelp_urls(firm_name, town)[1]
 
 
 def _name_matches(page_name: Optional[str], firm_name: str) -> bool:
@@ -265,42 +280,284 @@ def parse_yelp_text(text: str, url: str) -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# Yelp through Playwright (where the browser-service CLI is unavailable)
+# ---------------------------------------------------------------------------
+#
+# On Railway the Muse browser-service CLI does not exist; Playwright and
+# Chromium are installed in the image (harness/Dockerfile). The Yelp
+# business page is then read as a rendered page: one ordinary page load per
+# candidate, the harness's polite delay between loads, no login, no cookie
+# or header tricks, no CAPTCHA solving, no retry through another route
+# (Spec s.14 guardrails). If Yelp answers with a block or a CAPTCHA, the
+# read stops there and Yelp is Not accessible for the firm.
+
+YELP_RENDER_TIMEOUT_S = 30
+_YELP_BLOCK_STATUS = (401, 403, 429)
+_YELP_BLOCK_HTML = ("captcha-delivery.com", "px-captcha", "g-recaptcha",
+                    "hcaptcha.com", "cf-challenge", "challenge-platform")
+_YELP_BLOCK_TEXT = ("verify you are a human", "verify you are human",
+                    "are you a robot", "unusual activity", "complete the captcha",
+                    "access denied", "you have been blocked", "request blocked",
+                    "please enable js and disable any ad blocker",
+                    "confirm you are human")
+
+
+def browser_service_available() -> bool:
+    """True when the Muse browser-service CLI exists and can be run."""
+    return os.path.isfile(BROWSER_SERVICE) and os.access(BROWSER_SERVICE, os.X_OK)
+
+
+def _playwright_get(url: str) -> tuple:
+    """One rendered page load. Returns (status, html, error). Tests replace
+    this function; no live call is made in tests."""
+    if F._RENDERER_PROXY_BLOCKED:
+        return None, "", ("[PROXY-REFUSED] rendered read not re-attempted: the "
+                          "egress proxy refuses the renderer's traffic here")
+    try:
+        from playwright.sync_api import sync_playwright  # type: ignore
+    except ImportError:
+        return None, "", "not attempted — Playwright is not installed"
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+            try:
+                page = browser.new_page(user_agent=F.USER_AGENT)
+                resp = page.goto(url, timeout=YELP_RENDER_TIMEOUT_S * 1000,
+                                 wait_until="domcontentloaded")
+                page.wait_for_timeout(2000)
+                status = resp.status if resp is not None else None
+                html = page.content()
+            finally:
+                browser.close()
+    except Exception as exc:  # noqa: BLE001 — a render failure is evidence
+        text = str(exc)
+        if F._is_proxy_tunnel_error(text):
+            F._RENDERER_PROXY_BLOCKED = True
+            return None, "", "[PROXY-REFUSED] %s" % text.split("\n")[0][:200]
+        return None, "", "rendered read failed: %s" % text.split("\n")[0][:200]
+    return status, html or "", ""
+
+
+def yelp_block_reason(status: Optional[int], html: str) -> Optional[str]:
+    """Why the rendered Yelp page is a block or CAPTCHA page, or None."""
+    if status in _YELP_BLOCK_STATUS:
+        return "HTTP %d" % status
+    low = (html or "").lower()
+    for marker in _YELP_BLOCK_HTML:
+        if marker in low:
+            return "block/CAPTCHA page (%s)" % marker
+    text = F.html_to_text(html or "").lower()
+    for marker in _YELP_BLOCK_TEXT:
+        if marker in text:
+            return "block/CAPTCHA page (%r)" % marker
+    return None
+
+
+def _ld_business(html: str) -> Dict[str, Any]:
+    """The LocalBusiness-like JSON-LD node on a Yelp page, or {}."""
+    for m in re.finditer(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+                         html or "", re.S | re.I):
+        try:
+            data = json.loads(m.group(1).strip())
+        except ValueError:
+            continue
+        stack = [data]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, list):
+                stack.extend(node)
+                continue
+            if not isinstance(node, dict):
+                continue
+            if "@graph" in node:
+                stack.extend(node["@graph"] if isinstance(node["@graph"], list) else [node["@graph"]])
+            t = node.get("@type")
+            types = t if isinstance(t, list) else [t]
+            if node.get("name") and (node.get("aggregateRating") or node.get("telephone")
+                                     or any(isinstance(x, str) and ("Business" in x or "Contractor" in x
+                                            or "Service" in x) for x in types)):
+                return node
+    return {}
+
+
+def parse_yelp_html(html: str, url: str) -> Dict[str, Any]:
+    """Parse a rendered Yelp business page (Playwright read) into the same
+    shape as parse_yelp_text. JSON-LD first (name, telephone, address,
+    aggregateRating); the visible page as fallback (the <h1> name, 'N
+    reviews', 'X star rating', the 'Phone number' line); categories from
+    the page title ('<name> - Updated ... - <category> - Phone Number -
+    Yelp'). A field that cannot be read is None — never guessed."""
+    if not html or "yelp" not in html.lower():
+        return {"accessible": False, "url": url,
+                "reason": "Yelp page had no extractable content"}
+    ld = _ld_business(html)
+    text = F.html_to_text(html)
+    name = ld.get("name")
+    if not name:
+        m = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S | re.I)
+        if m:
+            name = F.html_to_text(m.group(1)) or None
+    if name:
+        name = re.sub(r"&amp;", "&", name).strip()
+    agg = ld.get("aggregateRating") or {}
+    rating = count = None
+    try:
+        rating = float(agg["ratingValue"]) if agg.get("ratingValue") is not None else None
+    except (TypeError, ValueError):
+        rating = None
+    try:
+        count = int(str(agg["reviewCount"]).replace(",", "")) if agg.get("reviewCount") is not None else None
+    except (TypeError, ValueError):
+        count = None
+    if rating is None:
+        m = re.search(r'aria-label="(\d(?:\.\d)?) star rating"', html)
+        if m:
+            rating = float(m.group(1))
+    if count is None and name:
+        # Only next to the business name: other businesses' counts appear
+        # further down the page ('People also viewed').
+        pos = text.find(name)
+        m = re.search(r"\(?([\d,]+)\s+reviews?\)?", text[pos:pos + 400]) if pos >= 0 else None
+        if m:
+            count = int(m.group(1).replace(",", ""))
+    phone = ld.get("telephone") or None
+    if not phone:
+        m = re.search(r"Phone number\s*(\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4})", text)
+        if m:
+            phone = m.group(1)
+    addr = ld.get("address") or {}
+    address = city = None
+    if isinstance(addr, dict) and addr:
+        parts = [addr.get("streetAddress"), addr.get("addressLocality"),
+                 " ".join(filter(None, [addr.get("addressRegion"), addr.get("postalCode")]))]
+        address = ", ".join(p for p in parts if p) or None
+        city = addr.get("addressLocality") or None
+    elif isinstance(addr, str):
+        address = addr
+    categories: List[str] = []
+    m = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+    if m:
+        segs = [s.strip() for s in F.html_to_text(m.group(1)).split(" - ")]
+        if "Phone Number" in segs:
+            i = segs.index("Phone Number")
+            if i >= 1 and not re.search(r"\d", segs[i - 1]):
+                categories = [c.strip() for c in segs[i - 1].split(",") if c.strip()]
+    services_text = ""
+    m = re.search(r"Specialties\s+(.{20,800}?)(?:Established in|History|Meet the|$)", text, re.S)
+    if m:
+        services_text = re.sub(r"\s+", " ", m.group(1)).strip()
+    low = services_text.lower()
+    year = None
+    m = re.search(r"Established in (\d{4})", text)
+    if m:
+        year = int(m.group(1))
+    return {
+        "accessible": True, "url": url, "name": name, "address": address,
+        "city": city, "phone": phone, "categories": categories, "hours": {},
+        "rating": rating, "count": count, "services_text": services_text,
+        "has_install": bool(re.search(r"\binstall(?:ation|ing|ed|s)?\b|\breplacement\b", low)),
+        "has_repair": bool(re.search(r"\brepair(?:ing|ed|s)?\b", low)),
+        "founding_year_field": year, "founding_year_bio": None,
+    }
+
+
+def read_yelp_page(url: str) -> Dict[str, Any]:
+    """Read one Yelp business page: the browser-service CLI where it is
+    available (the page-text extract), else a Playwright rendered read.
+    Returns {"method", "parsed" (dict or None), "blocked" (reason or None),
+    "reason" (why unreadable)}."""
+    if browser_service_available():
+        text = browser_open(url)
+        if not text:
+            return {"method": "browser-service", "parsed": None, "blocked": None,
+                    "reason": "no extractable content"}
+        return {"method": "browser-service", "parsed": parse_yelp_text(text, url),
+                "blocked": None, "reason": ""}
+    status, html, error = _playwright_get(url)
+    if error:
+        return {"method": "playwright-rendered", "parsed": None, "blocked": None,
+                "reason": error}
+    blocked = yelp_block_reason(status, html)
+    if blocked:
+        return {"method": "playwright-rendered", "parsed": None, "blocked": blocked,
+                "reason": blocked}
+    if status is not None and status != 200:
+        return {"method": "playwright-rendered", "parsed": None, "blocked": None,
+                "reason": "HTTP %d" % status}
+    return {"method": "playwright-rendered", "parsed": parse_yelp_html(html, url),
+            "blocked": None, "reason": ""}
+
+
 def fetch_yelp(firm_name: str, yelp_url: Optional[str],
                town: str = "Coppell") -> Dict[str, Any]:
     """Fetch and parse a firm's Yelp listing. yelp_url may come from the
     Meta place record; when None, a web search finds candidates. Each
     candidate is tried in order and must pass the name check — a Yelp page
     for a different location of the same firm is not the firm's listing.
-    Returns the parsed listing, or {"accessible": False, "reason": ...}."""
+    Returns the parsed listing, or {"accessible": False, "reason": ...}.
+
+    Every result carries platform_status for G6.3 (Spec v2.14 s.4.3 rule
+    2): "found" (a listing for the firm was read), "absent" (Yelp was
+    searched and no result is a listing for the firm — no Yelp business
+    URL, or every candidate read is another business), or "not_checked"
+    (the search returned nothing usable, or a candidate page could not be
+    read, so absence cannot be stated)."""
     candidates: List[str] = []
     found_by = None
+    search = "web search: %s Yelp %s TX" % (firm_name, town)
     if yelp_url:
         candidates = [yelp_url]
         found_by = "Meta place record link"
     else:
-        candidates = find_yelp_urls(firm_name, town)
+        searched, candidates = search_yelp_urls(firm_name, town)
         found_by = "web search" if candidates else None
         F.polite_sleep()
+        if not searched:
+            return {"accessible": False, "platform_status": "not_checked",
+                    "search": search,
+                    "reason": "web search returned no result text (search "
+                    "failed or returned nothing); Yelp not checked"}
     if not candidates:
-        return {"accessible": False, "reason": "no Yelp business page found"}
+        return {"accessible": False, "platform_status": "absent",
+                "search": search, "reason": "no Yelp business page found"}
     tried = []
+    unreadable = False
     for url in candidates:
-        text = browser_open(url)
+        page = read_yelp_page(url)
         F.polite_sleep()
-        if not text:
-            tried.append("%s (no extractable content)" % url)
+        if page["blocked"]:
+            # Spec s.14: a block or CAPTCHA stops the read on this source;
+            # no retry, no other route. Yelp is Not accessible.
+            return {"accessible": False, "platform_status": "not_checked",
+                    "search": search, "method": page["method"],
+                    "reason": "Yelp blocked the read of %s (%s); not worked "
+                    "around (Spec s.14), Yelp not checked" % (url, page["blocked"])}
+        parsed = page["parsed"]
+        if parsed is None:
+            tried.append("%s (%s)" % (url, page["reason"] or "no extractable content"))
+            unreadable = True
             continue
-        parsed = parse_yelp_text(text, url)
+        parsed["method"] = page["method"]
         if not parsed.get("accessible"):
             tried.append("%s (%s)" % (url, parsed.get("reason", "")))
+            unreadable = True
             continue
         if not _name_matches(parsed.get("name"), firm_name):
             tried.append("%s (name %r is not the firm %r)"
                          % (url, parsed.get("name"), firm_name))
             continue
         parsed["found_by"] = found_by
+        parsed["platform_status"] = "found"
+        parsed["search"] = search if found_by == "web search" else found_by
         return parsed
     return {"accessible": False,
+            # A Meta-record link to another business is not the Yelp
+            # search set (web search for name and town), so it does not
+            # establish absence.
+            "platform_status": ("not_checked" if (unreadable or yelp_url)
+                                else "absent"),
+            "search": search,
             "reason": "no Yelp page matched the firm name; tried: %s"
             % "; ".join(tried)}
 
@@ -689,14 +946,13 @@ def collect(firm: dict, disc: dict, listing: Optional[dict],
     out["yelp"] = yelp
 
     # --- Google ---------------------------------------------------------
-    # The Google Business Profile page is a JavaScript app. It is read
-    # with the headless renderer (fetch_google_listing); the direct
-    # fetcher gets no usable HTML and the browser page-text service
-    # returns no extractable content. In this environment the renderer
-    # cannot reach the network (the egress proxy refuses its traffic),
-    # so this is Not accessible with that reason until the platform
-    # allows it — recorded as Not accessible, never estimated.
-    out["google"] = fetch_google_listing(firm_name, town=town)
+    # Spec v2.14 s.4: the Google listing is read through the Google Places
+    # API (evidence/google_places.py), called by the runner; the rendered
+    # Maps page is no longer read (fetch_google_listing is kept for
+    # reference only and is not called).
+    out["google"] = {"accessible": False,
+                     "reason": "read through the Google Places API by the "
+                     "runner (google_places), not here"}
 
     # --- Reviews (C1.3) -------------------------------------------------
     reviews = fetch_birdeye(firm_name, town=town)

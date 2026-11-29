@@ -33,3 +33,17 @@ def test_run_all_skips_closed_firms(monkeypatch, tmp_path):
     saved = json.loads((tmp_path / "out" / "closed-firms.json").read_text())
     assert saved["closed"][0]["firm_id"] == "shut"
     assert not (tmp_path / "out" / "shut").exists()
+
+
+def test_run_all_skips_commercial_only_firms(monkeypatch, tmp_path):
+    """Spec v2.14 s.13: a commercial-only firm is left out of residential audits and rankings."""
+    reg = tmp_path / "firms.json"
+    reg.write_text(json.dumps({"firms": [{"firm_id": "rooftops", "name": "Rooftop Units Co",
+                                          "meta_place_id": "9", "service_type": "commercial"}]}))
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: (_ for _ in ()).throw(AssertionError("read")))
+    monkeypatch.setattr(run_audit, "build_evidence", lambda *a: (_ for _ in ()).throw(AssertionError("audited")))
+    out = run_audit.run_all(out_root_override=str(tmp_path / "out"), firms_file=str(reg), discovery_file=None)
+    assert out["summaries"] == [] and out["excluded"][0]["firm_id"] == "rooftops"
+    saved = json.loads((tmp_path / "out" / "excluded-firms.json").read_text())
+    assert saved["excluded"][0]["service_type"] == "commercial"
+    assert not (tmp_path / "out" / "rooftops").exists()
