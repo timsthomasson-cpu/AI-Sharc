@@ -26,6 +26,10 @@
 -- 1. Service type on the central firm list ------------------------------------------------------------------------
 alter table public.firms add column if not exists service_type text not null default 'not_set';
 alter table public.firms drop constraint if exists firms_service_type_check;
+-- The test project already has service_type from the 2026-11-24 migration spec_v2_14_service_type_identity, spelled
+-- 'not set'; the v2.14 documents use not_set.
+update public.firms set service_type = 'not_set' where service_type = 'not set';
+alter table public.firms alter column service_type set default 'not_set';
 alter table public.firms add constraint firms_service_type_check
   check (service_type in ('residential', 'commercial', 'both', 'not_set'));
 comment on column public.firms.service_type is

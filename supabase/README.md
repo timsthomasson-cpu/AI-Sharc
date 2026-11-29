@@ -8,7 +8,7 @@ Note (2026-11-28): `20261128120000_spec_v2_14_scoring_service_type.sql` brings t
 
 | Project | Role | Status |
 |---|---|---|
-| Test AI Sharc Orchestrator (us-west-2) | Test | Migrations applied 2026-11-20; Houston 2026-11-19 harness run (44 audits) and the 3 Meta AI Shopping Query Return runs loaded |
+| Test AI Sharc Orchestrator (us-west-2) | Test | Spec v2.14 migration (20261128120000) applied 2026-11-28 by Tim in the SQL Editor — not recorded in supabase_migrations; 7,534 firms converted from 'not set' to not_set, 44 earlier audits now historical (no grade, no rank), loader checked. Earlier: Migrations applied 2026-11-20; Houston 2026-11-19 harness run (44 audits) and the 3 Meta AI Shopping Query Return runs loaded |
 | AI Sharc Orchestrator East (us-east-1) | Live | Empty — apply these migrations only after the test checks out |
 
 ## What is built
