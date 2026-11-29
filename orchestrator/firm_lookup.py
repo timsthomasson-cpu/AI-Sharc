@@ -96,7 +96,7 @@ def main():
                 print("%s: %s (%d results)" % (firm["firm_id"], outcome, len(places)))
                 if not dry:
                     cur.execute("""insert into firm_review_queue (candidate_firm_id, source, reason, rung_tried, values_seen, note)
-                                   select %s, %s, %s, 'Google lookup by name and town', %s::jsonb, %s
+                                   select %s::text, %s::text, %s::text, 'Google lookup by name and town', %s::jsonb, %s::text
                                    where not exists (select 1 from firm_review_queue q where q.candidate_firm_id = %s
                                                      and q.source = 'firm lookup 2026-11-29' and q.status = 'open')""",
                                 (firm["firm_id"], "firm lookup 2026-11-29", "several Google place matches"
@@ -121,16 +121,17 @@ def main():
                     cur.execute("update agent_run_firms set firm_id = %s, matched_firm = (select name from firms where firm_id = %s), "
                                 "match_status = 'matched' where firm_id = %s", (target, target, firm["firm_id"]))
                     cur.execute("update firms set merged_from = coalesce(merged_from, '[]'::jsonb) || to_jsonb(%s::text), "
-                                "google_place_id = coalesce(google_place_id, %s) where firm_id = %s", (firm["firm_id"], pid, target))
-                    cur.execute("update firms set notes = concat_ws(' ', notes, %s) where firm_id = %s",
+                                "google_place_id = coalesce(google_place_id, %s::text) where firm_id = %s", (firm["firm_id"], pid, target))
+                    cur.execute("update firms set notes = concat_ws(' ', notes, %s::text) where firm_id = %s",
                                 ("Merged into %s by the Google lookup of 2026-11-29; no longer audited." % target, firm["firm_id"]))
             else:
                 out["accepted"] += 1
                 print("%s: accepted place %s (%s)" % (firm["firm_id"], pid, host or "no website"))
                 if not dry:
-                    cur.execute("""update firms set google_place_id = %s, website_url = %s, unique_primary_phone = %s,
-                                     address = coalesce(address, %s), verification_status = 'verified',
-                                     notes = concat_ws(' ', notes, %s) where firm_id = %s""",
+                    cur.execute("""update firms set google_place_id = %s::text, website_url = %s::text,
+                                     unique_primary_phone = %s::text, address = coalesce(address, %s::text),
+                                     verification_status = 'verified',
+                                     notes = concat_ws(' ', notes, %s::text) where firm_id = %s""",
                                 (pid, site, phone, place.get("formattedAddress"),
                                  "Google place found by name and town, 2026-11-29 lookup (Tim's rule).", firm["firm_id"]))
             if not dry:
