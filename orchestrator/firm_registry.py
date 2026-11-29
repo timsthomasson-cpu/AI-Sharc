@@ -67,6 +67,11 @@ def build_registry(rows, ctx):
     return {"firms": firms, "query": ctx}
 
 
+def _with_google_id(cur, ids):
+    cur.execute("select firm_id from firms where firm_id = any(%s) and google_place_id is not null", (ids,))
+    return {r[0] for r in cur.fetchall()}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--query-id", required=True)
@@ -84,7 +89,14 @@ def main():
             cur.execute("select distinct %s from firms f join agent_run_firms m on m.firm_id = f.firm_id "
                         "join agent_runs r on r.run_id = m.run_id where r.query_id = %%s order by f.firm_id" % cols,
                         (args.query_id,))
-        reg = build_registry(cur.fetchall(), ctx)
+        rows = cur.fetchall()
+        # Tim, 2026-11-29: a firm with no website, phone, Google place ID or Meta place ID cannot be
+        # identified, so it is not audited ("identity not confirmed"); the firm lookup tries to find it first.
+        keep = [r for r in rows if any((r[2], r[3], r[4])) or r[0] in _with_google_id(cur, [x[0] for x in rows])]
+        for r in rows:
+            if r not in keep:
+                print("identity not confirmed, not audited: %s" % r[0])
+        reg = build_registry(keep, ctx)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(reg, fh, indent=2)
     print("%d firms for %s written to %s" % (len(reg["firms"]), args.query_id, args.out))
