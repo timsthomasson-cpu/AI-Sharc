@@ -8,7 +8,10 @@ and each outlier is asked about in a follow-up turn of the same session. Tim ask
 Outliers, per run (ranked firms only):
   - an A or B firm ranked below 10th (in the bottom half when the agent ranked 10 firms or fewer);
   - a C or D firm ranked in the top 5;
-  - a firm the agent names that has no AI Sharc grade.
+  - a firm the agent names that has no AI Sharc grade;
+  - an A or B firm (graded for these queries) that the agent did not name at all in the run (added at Tim's
+    request 2026-12-01; firms whose address is outside the Houston area are left out). A firm counts as named when any mention in the run, ranked or not, is linked to it or
+    matches its name exactly.
 A mention counts as a graded firm when it is linked to it, or when its name matches the firm's name exactly
 (after lower-casing, '&' -> 'and' and dropping punctuation), as on the rankings sheet.
 
@@ -16,6 +19,7 @@ The questions name the firm only, as the agent wrote it; they never mention AI S
   1. What made <firm> rank lower than the top 10?   (bottom half of a short list: "... the top half of your list?")
   2. What made <firm> rank in your top 5?
   3. What made <firm> rank #<n> on your list?
+  4. What made <firm> not appear on your list?   (the firm's name as on the AI Sharc firm list)
 Each question and reply is stored in staging.api_returns as the run's next turn (2, 3, ...). They never change the
 recorded answer and are not rank or audit evidence; Claude checks each reason against the firm's audit rows.
 
@@ -44,12 +48,13 @@ pool as (select distinct firm_id from audit_summary
          where spec_version = '2.14' and query_id like %(like)s and grade is not null),
 fn as (select f.firm_id, lower(regexp_replace(replace(f.name, '&', 'and'), '[^A-Za-z0-9]', '', 'g')) k
        from firms f join pool using (firm_id)),
-men as (
+allmen as (
   select l.run_id, l.query_id, m.name_as_given, m.agent_rank,
          coalesce(m.firm_id, (select min(fn.firm_id) from fn
                               where fn.k = lower(regexp_replace(replace(m.name_as_given, '&', 'and'), '[^A-Za-z0-9]', '', 'g')))) fid
   from latest l join agent_run_firms m using (run_id)
-  where coalesce(m.turn, 0) = 0 and m.agent_rank is not null),
+  where coalesce(m.turn, 0) = 0),
+men as (select * from allmen where agent_rank is not null),
 sz as (select run_id, max(agent_rank) n from men group by 1),
 pts as (select firm_id, avg(total_points) p, bool_or(no_readable_website or identity_not_confirmed) cap
         from audit_summary where spec_version = '2.14' and current_official and grade is not null
@@ -58,16 +63,28 @@ g as (
   select m.run_id, m.query_id, m.name_as_given, m.agent_rank, sz.n,
          case when pts.p is null then null when pts.cap then 'D' when pts.p >= 65 then 'A'
               when pts.p >= 50 then 'B' when pts.p >= 30 then 'C' else 'D' end grade
-  from men m join sz using (run_id) left join pts on pts.firm_id = m.fid)
-select run_id, query_id, name_as_given, agent_rank, n, grade from g
-where (grade in ('A', 'B') and ((n > 10 and agent_rank > 10) or (n <= 10 and agent_rank > n / 2.0)))
-   or (grade in ('C', 'D') and agent_rank <= 5)
-   or grade is null
-order by query_id, agent_rank, name_as_given
+  from men m join sz using (run_id) left join pts on pts.firm_id = m.fid),
+ab as (select pts.firm_id, f.name from pts join firms f using (firm_id)
+       where not pts.cap and pts.p >= 50 and coalesce(f.service_type, 'not_set') <> 'commercial'
+         and (f.address is null or f.address !~ '\m\d{5}\M' or f.address ~ '\m77[0-5]\d\d\M')),
+missing as (
+  select l.run_id, l.query_id, ab.name name_as_given, null::int agent_rank, sz.n, 'not named'::text grade
+  from latest l join sz using (run_id) cross join ab
+  where not exists (select 1 from allmen m where m.run_id = l.run_id and m.fid = ab.firm_id))
+select * from (
+  select run_id, query_id, name_as_given, agent_rank, n, grade from g
+  where (grade in ('A', 'B') and ((n > 10 and agent_rank > 10) or (n <= 10 and agent_rank > n / 2.0)))
+     or (grade in ('C', 'D') and agent_rank <= 5)
+     or grade is null
+  union all
+  select run_id, query_id, name_as_given, agent_rank, n, grade from missing) o
+order by query_id, agent_rank nulls last, name_as_given
 """
 
 
 def question(name, rank, n, grade):
+    if grade == "not named":
+        return "What made %s not appear on your list?" % name
     if grade in ("A", "B"):
         if n > 10:
             return "What made %s rank lower than the top 10?" % name
