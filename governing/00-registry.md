@@ -6,15 +6,15 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.15 release; changes approved by Tim 2026-12-01)
+## Live revisions (as of the v2.16 release, 2026-12-01)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.15 (2026-12-01) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.15.md |
+| AI Sharc Audit Specification | v2.16 (2026-12-01) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.16.md |
 | Definition of Terms | Rev 8.7 (2026-12-01) | Governing (words only) | Internal | definition-of-terms-rev8.7.md (text copy of .xlsx) |
-| Licensed Home Trade Field Mapping (internal) | Rev 17 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev17.md (text copy of .xlsx) |
+| Licensed Home Trade Field Mapping (internal) | Rev 18 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev18.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
-| Shopping Query Prompt | v1, document revision 3 (2026-11-28) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
+| Shopping Query Prompt | v1, document revision 4 (2026-12-01) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
 | Shopping Query Return Template | Rev 8 (2026-11-21; still on Spec v2.10 — needs a v2.14 revision) | Governing (return format) | Agent-facing | shopping-query-return-template-rev8.md (text copy of .xlsx) |
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
@@ -45,6 +45,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-11-28 | Agent audits retired and the Field Mapping for Shopping Agents retired (Tim). Spec v2.14 §3, §7.1 and §13: the official audit is the harness audit run by Claude; agents answer shopping queries only. Spec v2.14 editorial corrections (row count note, §13 run-block field names, S11/S12 names, Field Mapping Rev 16 pointer, C1.4 in the §4 data sources). | Tim |
 | 2026-11-28 | v2.14 document set approved by Tim (PRs #22, #24–#30): Licensed Home Trade Field Mapping Rev 16 (with the S11/S12 lists per trade; supersedes the Drive-only Rev 15 of 2026-11-24), Definition of Terms Rev 8.6, Overview for Shopping Agents Rev 11 (supersedes the Drive-only Rev 10), Shopping Agent Observation Design Rev 19 (supersedes the Drive-only Rev 18; keeps its §2.10 and §2.11), Preliminary and Final Report Cards Rev 2 (dummy data, Grade C), Shopping Query Prompt v1 document revision 3 (outlier questions) — now listed here; harness, loader and test-database migration for v2.14 (Google Places API, rendered Yelp read). | Tim |
 | 2026-12-01 | Service-area changes (Tim, approved 2026-12-01 in 'Service-Area Search Terms: Fix List Additions', all four decisions; released when Tim merges the release pull request): Spec v2.15 — area cap (a firm failing C2.1 for the searched town and ZIP is graded no higher than C, flag Area not confirmed), C2.1 evidence on any page the audit reads, ranking suggestions S14–S16, 51 audit rows (7/27/17), spec_version '2.15', area search terms per town and ZIP in the test database; Licensed Home Trade Field Mapping Rev 17; Definition of Terms Rev 8.7; Preliminary and Final Report Cards Rev 3 (dummy data); harness, loader and test-database migration for v2.15. Observation Design Rev 19 is unchanged (agent observation rows follow the agent audits, which are retired). | Tim |
+| 2026-12-01 | Everyday-wording shopping-query variants (Tim, approved 2026-12-01; the original tasks kept): Spec v2.16 §3 and §13 — tasks 4 'near me', 5 the area name, 6 the town, run on the API agents beside tasks 1 to 3 (the control); firms they name are audited under task 2; never change a grade; shopping query_ids t1 to t6, audits t1 to t3. Shopping Query Prompt v1 revision 4 (Part C); Licensed Home Trade Field Mapping Rev 18; test-database agent_runs query_id check t1 to t6; loader, firm registry and API runner. Definition of Terms Rev 8.7 unchanged. | Tim |
 
 ## Open items
 

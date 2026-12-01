@@ -92,3 +92,31 @@ class BuildReturnBundle(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Variants(unittest.TestCase):
+    """Prompt v1 revision 4 everyday-wording variants t4-t6 (Spec v2.16 §3)."""
+
+    def test_wording(self):
+        rank = b.RANK_LINE["default"]
+        self.assertEqual(b.expected_task("openai-api", "hvac-houston-77002-t4"),
+                         ("Who's the best AC repair company near me?", rank))
+        self.assertEqual(b.expected_task("openai-api", "hvac-houston-77002-t5")[0],
+                         "Best AC repair in Downtown Houston")
+        self.assertEqual(b.expected_task("meta-api", "hvac-houston-77002-t6")[0],
+                         "Who should I call for AC repair in Houston, TX?")
+        self.assertEqual(b.SERVICES[5], "AC repair")
+
+    def test_controls_unchanged(self):
+        self.assertEqual(b.expected_task("openai-api", "hvac-houston-77002-t2")[0],
+                         "Find all HVAC firms whose service area includes Houston, TX 77002 for AC repair and "
+                         "compare the firms you find.")
+
+    def test_t5_needs_area_name(self):
+        with self.assertRaises(b.ExtractError):
+            b.expected_task("openai-api", "hvac-coppell-75019-t5")
+
+    def test_variant_file_name_accepted(self):
+        name = "openai-api__hvac-houston-77002-t5__r1__20261201T200000-0600__observation.md"
+        self.assertIsNotNone(b.NAME_RE.match(name))
+        self.assertIsNone(b.NAME_RE.match(name.replace("-t5_", "-t7_")))

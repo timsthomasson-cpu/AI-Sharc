@@ -32,15 +32,28 @@ AGENTS = {
 }
 
 # Prompt v1 task wording. {town}, {zip} filled from the query_id.
-SERVICES = {1: "AC installation and repair", 2: "AC repair", 3: "AC installation and replacement"}
+SERVICES = {1: "AC installation and repair", 2: "AC repair", 3: "AC installation and replacement",
+            4: "AC repair", 5: "AC repair", 6: "AC repair"}
 TASK = "Find all HVAC firms whose service area includes {town}, TX {zip} for {service} and compare the firms you find."
+# Everyday-wording variants (Shopping Query Prompt v1 revision 4, Spec v2.16 §3; approved by Tim 2026-12-01).
+# They run beside tasks 1-3, which stay unchanged as the control. Each is AC repair, so the firms they name
+# are audited under task 2 of the same town and ZIP. t4 "near me" carries the town as the API user_location;
+# t5 names the area people use for the ZIP (the area_name term in reference.area_search_terms); t6 names the town.
+VARIANT_TASK = {
+    4: "Who's the best AC repair company near me?",
+    5: "Best AC repair in {area}",
+    6: "Who should I call for AC repair in {town}, TX?",
+}
+# The area name per ZIP for task 5, from reference.area_search_terms (area_name). Add a ZIP here when its
+# town's list is built.
+AREA_NAME = {"77002": "Downtown Houston"}
 RANK_LINE = {
     "meta-muse": "Rank the firms you find, using Muse ranking.",
     "default": ("Rank the firms you find using your own assessment, not a ranking copied from another site, "
                 "and say what the ranking is based on."),
 }
 
-NAME_RE = re.compile(r"^(?P<agent>[a-z0-9-]+)__(?P<qid>[a-z]+-[a-z0-9-]+-\d{5}-t[123])__r(?P<rep>\d+)__"
+NAME_RE = re.compile(r"^(?P<agent>[a-z0-9-]+)__(?P<qid>[a-z]+-[a-z0-9-]+-\d{5}-t[1-6])__r(?P<rep>\d+)__"
                      r"(?P<ts>\d{8}T\d{6}[+-]\d{4})__observation\.md$")
 
 RUN_KEYS = ["prompt_version", "session_state", "web_search_ran", "ranked", "ranking_origin", "business_contacted",
@@ -67,7 +80,12 @@ def town_zip(qid):
 def expected_task(agent, qid):
     town, zip_code = town_zip(qid)
     n = int(qid[-1])
-    task = TASK.format(town=town, zip=zip_code, service=SERVICES[n])
+    if n in VARIANT_TASK:
+        if n == 5 and zip_code not in AREA_NAME:
+            raise ExtractError("no area name for ZIP %s (reference.area_search_terms)" % zip_code)
+        task = VARIANT_TASK[n].format(town=town, area=AREA_NAME.get(zip_code, town))
+    else:
+        task = TASK.format(town=town, zip=zip_code, service=SERVICES[n])
     return task, RANK_LINE.get(agent, RANK_LINE["default"])
 
 
