@@ -32,6 +32,10 @@ from aisharc_harness.rules.engine import norm_phone, norm_text  # noqa: E402
 
 HOUSTON_ZIP = re.compile(r"\b(77[0-5]\d\d)\b")
 GENERIC = {"the", "of", "houston", "tx", "texas"}
+# Trade words that say what a firm does, not which firm it is. A name match must share at least one other word
+# (2026-12-01: "Air Conditioning and Heating Houston" was matched to "Uptown Heating & Air Conditioning").
+TRADE = {"ac", "air", "conditioning", "heating", "cooling", "hvac", "and", "repair", "repairs", "service", "services",
+         "plumbing", "electric", "electrical", "mechanical", "company", "co", "inc", "llc", "systems", "a", "c"}
 
 
 def words(name):
@@ -46,7 +50,7 @@ def name_matches(firm_name, place_name):
         return True
     a, b = set(words(firm_name)), set(words(place_name))
     small, big = (a, b) if len(a) <= len(b) else (b, a)
-    return len(small) >= 2 and small <= big
+    return len(small) >= 2 and small <= big and bool(small - TRADE)
 
 
 def location_ok(place_address, agent_address):
@@ -83,7 +87,12 @@ def main():
                          and f.google_place_id is null order by f.firm_id""", (like,))
         firms = [dict(zip(("firm_id", "name", "address", "town"), row)) for row in cur.fetchall()]
         print("%d firms to look up (%s)" % (len(firms), "dry run" if dry else "writing"))
+        cur.execute("select candidate_firm_id from firm_review_queue where status = 'open' and reason = 'conflict on place ID'")
+        held = {r[0] for r in cur.fetchall()}
         for firm in firms:
+            if firm["firm_id"] in held:
+                print("%s: skipped, place-ID conflict waiting for a person" % firm["firm_id"])
+                continue
             query = "%s, %s, TX" % (firm["name"], firm["town"])
             ok, places, reason = GP.text_search(query, key)
             if not ok:
@@ -114,6 +123,22 @@ def main():
                         (firm["firm_id"], pid, site, site, phone, phone, pid))
             row = cur.fetchone()
             if row:
+                cur.execute("select address from firms where firm_id = %s", (row[0],))
+                taddr = (cur.fetchone() or [None])[0]
+                if taddr and re.search(r"\b\d{5}\b", taddr) and not HOUSTON_ZIP.search(taddr):
+                    # 2026-11-29 and 2026-12-01: Service Experts Houston was merged into a San Antonio record that
+                    # holds the Houston place ID. A firm outside the Houston area is never a merge target here.
+                    out["several matches"] += 1
+                    print("%s: place %s is held by %s outside Houston (%s) -> review queue" % (firm["firm_id"], pid, row[0], taddr))
+                    if not dry:
+                        cur.execute("""insert into firm_review_queue (candidate_firm_id, source, reason, rung_tried, values_seen, note)
+                                       select %s::text, 'firm lookup', 'conflict on place ID', 'Google lookup by name and town', %s::jsonb, %s::text
+                                       where not exists (select 1 from firm_review_queue q where q.candidate_firm_id = %s
+                                                         and q.reason = 'conflict on place ID' and q.status = 'open')""",
+                                    (firm["firm_id"], json.dumps({"place": pid, "held_by": row[0]}),
+                                     "Google place is held by a firm outside the Houston area; not merged.", firm["firm_id"]))
+                        con.commit()
+                    continue
                 target = row[0]
                 out["merged"] += 1
                 print("%s: same firm as %s (place %s) -> merged" % (firm["firm_id"], target, pid))
