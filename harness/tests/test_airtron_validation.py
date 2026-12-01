@@ -195,8 +195,8 @@ def main() -> None:
     print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
     print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
     print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
-    assert result.spec_version == "2.14"
-    assert len(result.rows) == 48
+    assert result.spec_version == "2.15"
+    assert len(result.rows) == 51
     assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
     assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points
     assert result.high_issues == AIRTRON_EXPECTED["high"], result.high_issues

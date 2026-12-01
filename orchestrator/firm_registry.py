@@ -67,6 +67,14 @@ def build_registry(rows, ctx):
     return {"firms": firms, "query": ctx}
 
 
+def area_terms(cur, town, zip_code):
+    """The town's area search terms (Spec v2.15 s.13, reference.area_search_terms), as
+    [{"term", "term_type"}]. Empty when the list has not been built for this town and ZIP."""
+    cur.execute("select term, term_type from reference.area_search_terms "
+                "where lower(town) = lower(%s) and zip = %s order by term_type, term", (town, zip_code))
+    return [{"term": t, "term_type": k} for t, k in cur.fetchall()]
+
+
 def _with_google_id(cur, ids):
     cur.execute("select firm_id from firms where firm_id = any(%s) and google_place_id is not null", (ids,))
     return {r[0] for r in cur.fetchall()}
@@ -97,6 +105,10 @@ def main():
             if r not in keep:
                 print("identity not confirmed, not audited: %s" % r[0])
         reg = build_registry(keep, ctx)
+        reg["query"]["area_terms"] = area_terms(cur, ctx["town"], ctx["zip"])
+        if not reg["query"]["area_terms"]:
+            print("no area search terms for %s, TX %s (Spec v2.15 s.13): S14/S15 read the ZIP only, and the "
+                  "C2.1 fix text uses the town and ZIP" % (ctx["town"], ctx["zip"]))
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(reg, fh, indent=2)
     print("%d firms for %s written to %s" % (len(reg["firms"]), args.query_id, args.out))

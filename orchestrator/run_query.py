@@ -34,6 +34,8 @@ def main():
     os.chdir(HARNESS)
     import run_audit  # noqa: E402  (the harness module)
     run_audit.QUERY = reg["query"]["task_text"]
+    # Spec v2.15 s.13: the town's area search terms, for S14/S15 and the area-page search.
+    run_audit.AREA_TERMS = reg["query"].get("area_terms") or []
     summary = run_audit.run_all(resume=args.resume, out_root_override=os.path.abspath(args.out_dir),
                                 firms_file=registry, discovery_file=None)
     print("%d firms audited, %d eligible; files in %s; report %s"

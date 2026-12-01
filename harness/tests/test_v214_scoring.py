@@ -1,12 +1,14 @@
-"""Spec v2.14 engine tests: points allocation v3, bands, no Grade F, the
-No readable website and identity-not-confirmed caps, 48 rows.
+"""Spec v2.14 engine tests, run on the v2.15 engine: points allocation v3,
+bands, no Grade F, the No readable website and identity-not-confirmed caps,
+51 rows from v2.15 (48 under v2.14). The v2.15 area cap and S14-S16 are
+tested in test_v215_area.py.
 
 Covers: 27 scored Items / 100 points with the v3 Category totals; the
 A 65+ / B 50-64 / C 30-49 / D below-30 bands; no F anywhere; the No
 readable website rule (website-only Items fail, listing Items scored,
 grade D, flag, firm-side reasons incl. BLOCKED / JS-ONLY only when both
 methods fail); AI Sharc-side reasons unverified (no grade); identity not
-confirmed caps at D; 48 rows (7/27/14) with S1-S13 and C3.2; C1.1 zero
+confirmed caps at D; 51 rows (7/27/17) with S1-S16 and C3.2; C1.1 zero
 reviews Missing; C1.2 needs two figures; C1.4 review volume per platform;
 G6.1-G6.3 per platform; C3.3, C4.5, C4.6 statement checks; S7-S13.
 
@@ -116,6 +118,11 @@ def all_pass_evidence() -> dict:
             "warranty_details": {"accessible": True, "lines": {
                 "repair_warranty": True, "registration": True,
                 "transferable": True, "claim_line": True}},
+            "location_page": {"accessible": True, "url": "https://example.com/coppell-75019/",
+                              "title": "AC Repair in Coppell, TX 75019", "term": "75019"},
+            "area_structured_data": {"accessible": True, "found": "75019",
+                                     "where": "areaServed on https://example.com/"},
+            "listing_service_area": {},
         },
         "identity": {"website_name": "Example Heating",
                      "listing_names": {"meta": "Example Heating"},
@@ -246,7 +253,7 @@ class TestAllocation(unittest.TestCase):
         self.assertEqual(r.grade, "A")
         self.assertEqual(r.passed_items, 27)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.14")
+        self.assertEqual(r.spec_version, "2.15")
         self.assertEqual(r.flags, [])
 
 
@@ -257,12 +264,14 @@ class TestBands(unittest.TestCase):
             self.assertEqual(grade_from_points(pts), letter)
 
     def test_band_edges_via_engine(self):
-        base = ["C1.1", "C1.2", "C2.1", "C3.1", "C4.2"]          # 34 points
+        # C2.1 stays passed here: failing it caps an A or B at C (Spec v2.15
+        # s.8, tested in test_v215_area.py). C2.2 + C3.3 stand in for its 7.
+        base = ["C1.1", "C1.2", "C2.2", "C3.3", "C3.1", "C4.2"]  # 34 points
         r = score_with_failures(base + ["G6.1"])                   # 35 lost
         self.assertEqual((r.total_points, r.grade), (65, "A"))
         r = score_with_failures(base + ["C4.5"])                   # 36 lost
         self.assertEqual((r.total_points, r.grade), (64, "B"))
-        more = base + ["C5.1", "C7.3", "C2.2"]                     # 49 lost
+        more = base + ["C5.1", "C7.3", "C2.3", "G6.3"]             # 49 lost
         r = score_with_failures(more + ["G6.1"])
         self.assertEqual((r.total_points, r.grade), (50, "B"))
         r = score_with_failures(more + ["G6.1", "G6.2"])
@@ -278,20 +287,20 @@ class TestBands(unittest.TestCase):
 
 
 class TestRows(unittest.TestCase):
-    def test_48_rows(self):
+    def test_51_rows(self):
         r = score_with_failures(())
-        self.assertEqual(len(r.rows), 48)
+        self.assertEqual(len(r.rows), 51)
         types = [x.row_type for x in r.rows]
         self.assertEqual(types.count("Category result"), 7)
         self.assertEqual(types.count("Item"), 27)
-        self.assertEqual(types.count("Ranking Suggestion"), 14)
+        self.assertEqual(types.count("Ranking Suggestion"), 17)
         self.assertEqual(types.count("Gate"), 0)
         self.assertEqual([x.item_id for x in r.rows if x.row_type == "Item"],
                          list(ITEM_ORDER))
-        self.assertEqual([x.seq for x in r.rows], list(range(1, 49)))
+        self.assertEqual([x.seq for x in r.rows], list(range(1, 52)))
         sugg = [x for x in r.rows if x.row_type == "Ranking Suggestion"]
-        self.assertEqual([x.code for x in sugg[:13]],
-                         ["S%d" % n for n in range(1, 14)])
+        self.assertEqual([x.code for x in sugg[:16]],
+                         ["S%d" % n for n in range(1, 17)])
         self.assertEqual(sugg[-1].item_id, "C3.2")
         self.assertEqual(sugg[-1].label,
                          "C3.2 BBB accreditation and rating consistent with bbb.org")
@@ -324,7 +333,7 @@ class TestWebsiteAccess(unittest.TestCase):
         self.assertEqual(r.grade, "D")
         self.assertIn("No readable website", r.flags)
         self.assertFalse(r.unverified)
-        self.assertEqual(len(r.rows), 48)
+        self.assertEqual(len(r.rows), 51)
         by = items(r)
         for iid in WEBSITE_ONLY_ITEMS:
             self.assertEqual(by[iid].result, "Not accessible", iid)
@@ -387,7 +396,7 @@ class TestWebsiteAccess(unittest.TestCase):
             self.assertTrue(r.unverified)
             self.assertEqual(r.unverified_reason, reason)
             self.assertEqual(r.total_points, 0)
-            self.assertEqual(len(r.rows), 48)
+            self.assertEqual(len(r.rows), 51)
             self.assertIsNone(r.access_reason)
 
     def test_unknown_reason_both_failed_is_unverified(self):
@@ -610,10 +619,11 @@ class TestSuggestions(unittest.TestCase):
         ev["levers"][sid] = ev_lever
         return suggestions(score(ev))[sid]
 
-    def test_all_observed_in_fixture_except_s9(self):
+    def test_all_observed_in_fixture_except_s9_s16(self):
         r = score_with_failures(())
         got = {k: v.result for k, v in suggestions(r).items()}
         self.assertEqual(got.pop("bing_apple_maps"), "Not checked")
+        self.assertEqual(got.pop("listing_service_area"), "Not checked")
         self.assertEqual(got.pop("C3.2"), "Complete")
         self.assertEqual(set(got.values()), {"Observed"})
 

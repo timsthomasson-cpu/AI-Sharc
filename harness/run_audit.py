@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""AI Sharc harness — full audit runner (Spec v2.14).
+"""AI Sharc harness — full audit runner (Spec v2.15).
 
-Bridges the evidence fetchers to the rules engine for all 48 rows per firm
-(Spec v2.14 s.13: 7 Category results, 27 Items, 14 Ranking Suggestions —
-S1 to S13 and C3.2 BBB accreditation and rating consistent with bbb.org).
-New audits record spec_version '2.14'. There are no Gate rows and no
+Bridges the evidence fetchers to the rules engine for all 51 rows per firm
+(Spec v2.15 s.13: 7 Category results, 27 Items, 17 Ranking Suggestions —
+S1 to S16 and C3.2 BBB accreditation and rating consistent with bbb.org).
+New audits record spec_version '2.15'. v2.15: C2.1 counts the town and ZIP
+on any page read, including service-area, location and ZIP-list pages found
+from the homepage (find_area_pages); a firm failing C2.1 is capped at C and
+flagged Area not confirmed; S14/S15 read the town's area search terms. There are no Gate rows and no
 Grade F: a firm with no website, or a website unreadable for a reason on
 the firm's side, is scored from its listings, capped at D and flagged No
 readable website (Spec s.5); a firm whose website names a different
@@ -97,8 +100,9 @@ RUN_TIME = _RUN_NOW.strftime("%H%M")
 CHECKED_AT = _RUN_NOW.isoformat(timespec="seconds")
 FILENAME_TIMESTAMP = _RUN_NOW.strftime("%Y%m%dT%H%M%S%z")
 RUN_ID = "%s-%s-v214" % (RUN_DATE, RUN_TIME)  # Dynamic run id for v2.14 audits: date + time (was "-v26"). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
-# Spec v2.14 s.13: new audits record spec_version '2.14' with 48 rows
-# (0/7/27/14). Audits stamped 2.1-2.6 (36 rows) are test data.
+# Spec v2.15 s.13: new audits record spec_version '2.15' with 51 rows
+# (0/7/27/17). v2.14 audits had 48 rows (0/7/27/14). Audits stamped 2.1-2.6
+# (36 rows) are test data.
 SPEC_VERSION = ENGINE_SPEC_VERSION
 # Vendor / Product (Tim's decision 2026-11-18): which Shopping Agent
 # gathered the audit data. Vendor = the corporation (Meta, OpenAI,
@@ -133,6 +137,107 @@ _CUR_TOWN_HYPHEN = "coppell"        # town name lowercased, spaces -> "-"
 _CUR_ZIP = ZIP
 
 
+# Area search terms for the query's town and ZIP (Spec v2.15 s.13): a list of
+# {"term", "term_type"} from reference.area_search_terms, put in the
+# registry's query block by orchestrator/firm_registry.py and set here by
+# orchestrator/run_query.py. Read by S14 and S15 and by the area-page search
+# below; never used to score C2.1, which needs the town and ZIP themselves.
+AREA_TERMS: list = []
+
+
+def area_terms(*types: str) -> list:
+    """The town's area search terms of the given types (all when none)."""
+    return [t["term"] for t in AREA_TERMS
+            if t.get("term") and (not types or t.get("term_type") in types)]
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+
+
+def _title_and_h1(html: str) -> tuple:
+    """The page title and the first main heading, as plain text."""
+    def _clean(x):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", x or "")).strip()
+    t = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.I | re.S)
+    h = re.search(r"<h1[^>]*>(.*?)</h1>", html or "", re.I | re.S)
+    return _clean(t.group(1) if t else ""), _clean(h.group(1) if h else "")
+
+
+_AREA_LINK_WORDS = ("service-area", "service_area", "areas-we-serve", "areas-served",
+                    "area-we-serve", "where-we-serve", "areas", "locations",
+                    "location", "cities", "city", "communities", "zip",
+                    "neighborhood", "neighbourhood", "serving")
+
+
+def find_area_pages(home_html: str, home_url: str, notes: list,
+                    already: set, limit: int = 4, second_hop: int = 2) -> list:
+    """Spec v2.15 s.6.2: C2.1 counts any page of the website the audit reads.
+    Besides the homepage, service page, contact and warranty pages, read up to
+    `limit` same-site pages that look like service-area, location or ZIP-list
+    pages, preferring links that carry the ZIP or the area name, then up to
+    `second_hop` links from those pages that carry the ZIP or area name.
+    Returns [{"url", "title", "h1", "text", "html"}]."""
+    host = urllib.parse.urlparse(home_url).netloc
+    zip_ = _CUR_ZIP
+    strong = [zip_] + [_slug(t) for t in area_terms("area_name")]
+    strong = [x for x in strong if x]
+
+    def _candidates(html, base):
+        out = []
+        for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>',
+                             html or "", re.I | re.S):
+            href, label = m.group(1).strip(), re.sub(r"<[^>]+>", " ", m.group(2))
+            cand = urllib.parse.urljoin(base, href)
+            if urllib.parse.urlparse(cand).netloc != host:
+                continue
+            key = (cand.lower() + " " + _slug(label))
+            score = 0
+            if any(x in key for x in strong):
+                score = 3
+            elif _CUR_TOWN_HYPHEN in key and any(w in key for w in _AREA_LINK_WORDS):
+                score = 2
+            elif any(w in key for w in _AREA_LINK_WORDS):
+                score = 1
+            if score:
+                out.append((score, cand.rstrip("/")))
+        best = {}
+        for sc, u in out:
+            best[u] = max(sc, best.get(u, 0))
+        return sorted(best.items(), key=lambda kv: -kv[1])
+
+    pages, seen = [], {u.rstrip("/") for u in already if u}
+
+    def _read(url):
+        ev = F.fetch_url(url)
+        if ev.accessible and ev.exact:
+            title, h1 = _title_and_h1(ev.exact)
+            pages.append({"url": url, "title": title, "h1": h1,
+                          "text": F.html_to_text(ev.exact), "html": ev.exact})
+            notes.append("Area page read (Spec v2.15 s.6.2): %s" % url)
+        else:
+            notes.append("Area page linked but not readable: %s (%s)" % (url, ev.reason))
+
+    for url, _sc in _candidates(home_html, home_url):
+        if len(pages) >= limit:
+            break
+        if url in seen:
+            continue
+        seen.add(url)
+        _read(url)
+    hop = 0
+    for pg in list(pages):
+        for url, sc in _candidates(pg["html"], pg["url"]):
+            if hop >= second_hop:
+                break
+            if sc < 3 or url in seen:
+                continue
+            seen.add(url)
+            _read(url)
+            hop += 1
+    return pages
+
+
 def set_town_context(town: str, zip_code: str) -> None:
     """Point the module's town globals at one firm's town (study runs)."""
     global TOWN, ZIP, TOWN_ZIP, _CUR_TOWN, _CUR_TOWN_SLUG, _CUR_TOWN_HYPHEN
@@ -152,7 +257,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION == "2.14" and (
+    if SPEC_VERSION in ("2.14", "2.15") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -160,7 +265,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION == "2.14":
+    if SPEC_VERSION in ("2.14", "2.15"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
@@ -972,6 +1077,11 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
     out["contact_url"] = contact_url
     out["contact_text"] = contact_text
 
+    # Service-area, location and ZIP-list pages (Spec v2.15 s.6.2, S14).
+    out["area_pages"] = find_area_pages(
+        home_html, home_url, notes,
+        already={home_url, service_url, warranty_url, contact_url}) if home_html else []
+
     # Linked Privacy Policy and Terms pages, if the homepage links to
     # them — the do-not-harvest check (Spec s.4.2) searches the footer,
     # Privacy Policy, Terms of Use, Contact page, and any anti-spam page.
@@ -1352,6 +1462,87 @@ def check_delivery(pages, firm: dict, run_date: str) -> dict:
                  "change the grade. Published email: %s. Notice: %s. Route: %s (%s)."
                  % (primary_email, notice_type, route, route_reason)),
     }
+
+
+def _ld_area_served(html: str) -> list:
+    """Every areaServed value (as text) in the page's JSON-LD blocks."""
+    out = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k == "areaServed":
+                    out.append(json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v)
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    for m in re.finditer(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+                         html or "", re.I | re.S):
+        try:
+            walk(json.loads(m.group(1).strip()))
+        except (ValueError, TypeError):
+            continue
+    return out
+
+
+def area_evidence(pages: dict | None, no_site: str) -> dict:
+    """Spec v2.15: C2.1 on any page read (s.6.2), S14 location page and S15
+    service area in structured data and llms.txt (s.4.3 rule 8)."""
+    if not pages:
+        reason = no_site or "no readable website"
+        return {"c21": {"pages_read": []},
+                "s14": {"accessible": False, "reason": reason},
+                "s15": {"accessible": False, "reason": reason}}
+    town_low, zip_ = _CUR_TOWN_SLUG, _CUR_ZIP
+    read = []   # (url, text, html)
+    for url_key, text_key, html_key in (("c2_url", None, "c2_html"),
+                                        ("home_url", "home_text", "home_html"),
+                                        ("service_url", "service_text", "service_html"),
+                                        ("contact_url", "contact_text", None),
+                                        ("warranty_url", "warranty_text", None)):
+        url = pages.get(url_key)
+        if not url or any(url == r[0] for r in read):
+            continue
+        html = pages.get(html_key) or "" if html_key else ""
+        text = pages.get(text_key) if text_key else F.html_to_text(html)
+        read.append((url, text or "", html))
+    for ap in pages.get("area_pages") or []:
+        if not any(ap["url"] == r[0] for r in read):
+            read.append((ap["url"], ap["text"], ap["html"]))
+    c21 = {"pages_read": [r[0] for r in read]}
+    for url, text, _h in read:
+        if town_low in text.lower() and zip_ in text:
+            c21["found_url"] = url
+            break
+    # S14: the ZIP or an area name in the page title or main heading, with the town.
+    heads = [zip_] + area_terms("area_name")
+    s14 = {"accessible": True, "terms": heads}
+    for url, text, html in read:
+        title, h1 = _title_and_h1(html) if html else ("", "")
+        head = (title + " " + h1).lower()
+        hit = next((t for t in heads if t and t.lower() in head), None)
+        if hit and town_low in (head + " " + text.lower()):
+            s14.update(url=url, title=title or h1, term=hit)
+            break
+    # S15: areaServed in the JSON-LD, or the llms.txt, names the ZIP or an area name.
+    s15 = {"accessible": True}
+    names = [zip_] + area_terms("area_name")
+    sources = []
+    for url, _t, html in read:
+        for v in _ld_area_served(html):
+            sources.append(("areaServed on %s" % url, v))
+    llms = pages.get("llms") or {}
+    if llms.get("body"):
+        sources.append(("llms.txt (%s)" % llms.get("url", ""), llms["body"]))
+    for where, v in sources:
+        hit = next((n for n in names if n and n.lower() in v.lower()), None)
+        if hit:
+            s15.update(found=hit, where=where, source=where)
+            break
+        if town_low in v.lower() and not s15.get("town_only"):
+            s15.update(town_only=where, source=where)
+    return {"c21": c21, "s14": s14, "s15": s15}
 
 
 def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
@@ -1904,6 +2095,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     rebates, rebates_url = _statement("rebates")
     ror, ror_url = _statement("repair_or_replace")
     no_site = "" if site_pages else "no readable website"
+    area_ev = area_evidence(pages if site_pages else None, no_site)
 
     items = {
         "C1.1": {"rating_platforms": rating_platforms,
@@ -1913,7 +2105,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                  "rating_platforms": rating_platforms},
         "C1.3": {"reviews": _reviews_evidence(reviews_ev)},
         "C1.4": {"review_platforms": rating_platforms},
-        "C2.1": {"town": TOWN, "zip": ZIP, "service_area_page": c2_page},
+        "C2.1": dict(area_ev["c21"], town=TOWN, zip=ZIP, service_area_page=c2_page),
         "C2.2": {"service_area_page": c2_page},
         "C2.3": {"service_area_page": c2_page},
         "C2.4": {"service_area_page": c2_page},
@@ -2000,6 +2192,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                                 "answers": s12_answers, "reason": no_site},
         "warranty_details": {"accessible": site_pages, "lines": s13_lines,
                              "reason": no_site},
+        "location_page": area_ev["s14"],
+        "area_structured_data": area_ev["s15"],
+        # S16: no listing source the audit reads shows a service area yet.
+        "listing_service_area": {},
     }
 
     website_ev["closed_flag"] = closed_flag
@@ -2026,7 +2222,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                                     yelp_ref, google_ref),
         "C1.3": reviews_ref,
         "C1.4": "%s; %s; %s" % (meta_ref, yelp_ref, google_ref),
-        "C2.1": c2_url, "C2.2": c2_url, "C2.3": c2_url, "C2.4": c2_url,
+        "C2.1": area_ev["c21"].get("found_url") or c2_url,
+        "C2.2": c2_url, "C2.3": c2_url, "C2.4": c2_url,
         "C3.1": "%s; TDLR data.texas.gov (dataset 7358-krk7)"
                 % (home_url or meta_ref),
         "G6.1": google_ref,
@@ -2064,6 +2261,9 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "install_estimate_contents": pages_ref,
         "sales_visit_answers": pages_ref,
         "warranty_details": pages_ref,
+        "location_page": area_ev["s14"].get("url") or "; ".join(area_ev["c21"].get("pages_read", [])),
+        "area_structured_data": area_ev["s15"].get("source", ""),
+        "listing_service_area": "",
     }
     return evidence, source_map, notes, pages, listing, gy
 
@@ -2386,7 +2586,7 @@ def validate(defs: Definitions) -> bool:
 
     Dummy (Example Heating, Final Rev 6 evidence, re-scored under Spec
     v2.14 points allocation v3): the figures in test_dummy_scoring.EXPECTED
-    (74/100, Grade A, 7 High, 20 passed Items, 48 rows, deterministic).
+    (74/100, Grade A, 7 High, 20 passed Items, 51 rows, deterministic).
     Airtron (recorded 25 Oct 2026 evidence): the evidence-backed results
     reproduce (C1.1 Missing, C4.2 Not accessible; C3.2 Not checked). The
     two test files are also run as subprocesses so their own assertions
@@ -2423,7 +2623,7 @@ def validate(defs: Definitions) -> bool:
     want = dummy.EXPECTED
     if not (r1.grade == want["grade"] and r1.total_points == want["points"]
             and r1.high_issues == want["high"]
-            and r1.passed_items == want["passed"] and len(r1.rows) == 48
+            and r1.passed_items == want["passed"] and len(r1.rows) == 51
             and deterministic):
         print("DUMMY VALIDATION FAILED")
         ok = False

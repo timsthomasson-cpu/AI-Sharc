@@ -6,7 +6,7 @@ dummy card would show them: C1.4 1,234 Google reviews (Pass), G6.1 Google
 and G6.2 Meta listings matching, G6.3 Yelp not checked (Not confirmed),
 C3.3 'licensed and insured' (Pass), C4.5 no financing stated (Missing),
 C4.6 parts and labour years stated (the card's two install lines, Pass).
-Result: 74/100, Grade A, 7 High, 20 passed Items, 48 rows. (The dummy card
+Result: 74/100, Grade A, 7 High, 20 passed Items, 51 rows. (The dummy card
 rebuild to Grade C is card work, not a harness change.)
 
 Run: python3 tests/test_dummy_scoring.py   (also collected by pytest)
@@ -92,15 +92,15 @@ def run():
 
 def test_dummy_v214():
     r1, r2 = run()
-    assert r1.spec_version == "2.14"
+    assert r1.spec_version == "2.15"
     assert json.dumps(r1.as_dict(), sort_keys=True) == json.dumps(r2.as_dict(), sort_keys=True)
     assert r1.grade == EXPECTED["grade"] and r1.total_points == EXPECTED["points"], (r1.grade, r1.total_points)
     assert r1.high_issues == EXPECTED["high"] and r1.passed_items == EXPECTED["passed"]
     assert r1.category_scores == EXPECTED["category_scores"], r1.category_scores
     failed = [x.item_id for x in r1.rows if x.row_type == "Item" and x.result in ("Missing", "Conflict", "Not accessible")]
     assert failed == EXPECTED["failed"], failed
-    assert len(r1.rows) == 48
-    assert sum(1 for x in r1.rows if x.row_type == "Ranking Suggestion") == 14
+    assert len(r1.rows) == 51
+    assert sum(1 for x in r1.rows if x.row_type == "Ranking Suggestion") == 17
     assert {x.item_id: x.result for x in r1.section_4_suggestions} == {"C3.2": "Suggested"}
     assert not r1.flags
 
