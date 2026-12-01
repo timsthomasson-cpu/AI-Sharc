@@ -16,7 +16,11 @@ Settings:
   PROVIDER         optional: openai (default) or meta
   MODEL            optional; otherwise the first available of the provider's preferred models
                    (OPENAI_MODEL is still read for the openai provider)
-  QUERY_IDS        optional, comma separated (default: hvac-houston-77002-t1,t2,t3)
+  QUERY_IDS        optional, comma separated (default: hvac-houston-77002-t1,t2,t3). The everyday-wording
+                   variants t4-t6 (Prompt v1 revision 4) run when named here, for example
+                   hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6. t1-t4 carry the town as the
+                   approximate user_location ("near me" needs it); t5 and t6 name the place in the words and
+                   carry no location.
 Keys are never printed.
 """
 import json
@@ -132,6 +136,7 @@ def main():
             started = datetime.now(CENTRAL).replace(microsecond=0)
             run_id = "%s__%s__r1__%s" % (cfg["agent"], qid, started.strftime("%Y%m%dT%H%M%S%z"))
             prev, history = None, []
+            use_location = int(qid[-1]) <= 4
             for turn, text in ((0, prompt), (1, FOLLOW_UP)):
                 at = datetime.now(CENTRAL).replace(microsecond=0)
                 out, cites, resp, err = None, None, None, None
@@ -143,7 +148,9 @@ def main():
                 except Exception as exc:  # noqa: BLE001 — record the failure and carry on
                     err = str(exc)[:1000]
                     failures += 1
-                location = dict(HOUSTON) if use_location else {"type": "none", "note": "provider refused user_location"}
+                location = (dict(HOUSTON) if use_location else
+                            {"type": "none", "note": "no location by design (Prompt v1 rev 4, task %s)" % qid[-1]}
+                            if int(qid[-1]) > 4 else {"type": "none", "note": "provider refused user_location"})
                 with con.cursor() as cur:
                     cur.execute(
                         "insert into staging.api_returns (run_id, agent, query_id, turn, requested_at, model, location, "

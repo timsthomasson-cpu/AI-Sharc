@@ -21,7 +21,7 @@ import argparse
 import json
 import re
 
-QUERY_ID = re.compile(r"^(hvac|plumbing|electrical|roofing)-([a-z0-9]+)-(\d{5})-t([123])$")
+QUERY_ID = re.compile(r"^(hvac|plumbing|electrical|roofing)-([a-z0-9]+)-(\d{5})-t([1-6])$")
 # Spec v2.12 §3: the three standard tasks, service-area wording (decided by Tim 2026-11-21).
 TASK_TEXT = {
     1: "Find an HVAC firm whose service area includes {town}, TX {zip} for AC installation and repair and compare the firms you find.",
@@ -86,6 +86,9 @@ def main():
     ap.add_argument("--firm-ids", default="", help="comma-separated firm_ids; default: every firm the query's runs named")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    if parse_query_id(args.query_id)[3] > 3:
+        raise SystemExit("%s is a wording variant (Spec v2.16 §3); audit its firms under the task 2 query_id"
+                         % args.query_id)
     from db import connect
     with connect() as con, con.cursor() as cur:
         ctx = query_context(cur, args.query_id)
@@ -94,9 +97,15 @@ def main():
             ids = [x.strip() for x in args.firm_ids.split(",") if x.strip()]
             cur.execute("select %s from firms f where f.firm_id = any(%%s) order by f.firm_id" % cols, (ids,))
         else:
+            # Spec v2.16 §3: the everyday-wording variants t4-t6 are AC repair, so the firms they name are
+            # audited under task 2 of the same town and ZIP. Audits are never run under t4-t6 query_ids.
+            qids = [args.query_id]
+            if ctx["task"] == 2:
+                base = args.query_id[:-1]
+                qids += [base + "4", base + "5", base + "6"]
             cur.execute("select distinct %s from firms f join agent_run_firms m on m.firm_id = f.firm_id "
-                        "join agent_runs r on r.run_id = m.run_id where r.query_id = %%s order by f.firm_id" % cols,
-                        (args.query_id,))
+                        "join agent_runs r on r.run_id = m.run_id where r.query_id = any(%%s) order by f.firm_id" % cols,
+                        (qids,))
         rows = cur.fetchall()
         # Tim, 2026-11-29: a firm with no website, phone, Google place ID or Meta place ID cannot be
         # identified, so it is not audited ("identity not confirmed"); the firm lookup tries to find it first.

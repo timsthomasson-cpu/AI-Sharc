@@ -1,8 +1,9 @@
-# AI Sharc Shopping Query Prompt — v1 (document revision 3)
+# AI Sharc Shopping Query Prompt — v1 (document revision 4)
 
 Date: 2026-11-24 — approved by Tim 2026-11-24
 Revision 2: 2026-11-25 — matching follow-up and session rules added (Tim: "use the method that is the most reliable", 2026-11-25). The three task texts are unchanged; runs stay prompt version v1.
 Revision 3: 2026-11-28 — approved by Tim 2026-11-28. Outlier questions added after the matching follow-up, in Tim's wording (2026-11-28), to match Shopping Agent Observation Design Rev 19 §2.11; the session rule on follow-ups now names the two allowed follow-ups. The three task texts are unchanged; runs stay prompt version v1.
+Revision 4: 2026-12-01 — approved by Tim 2026-12-01 ("I approve your suggestions for the shopping queries"; the original tasks kept). Part C added: three everyday-wording variants, tasks 4 to 6, run on the API agents beside tasks 1 to 3 (Spec v2.16 §3). Tasks 1 to 3 are unchanged and stay the control; runs stay prompt version v1.
 Based on: Muse Clean-Instance Shopping Query — Houston HVAC, Rev 1
 Changes from Muse Rev 1:
 - Each task now asks the agent to rank the firms. Muse gets "using Muse ranking". ChatGPT and meta.ai are asked for their own assessment, not a ranking copied from another site, and to say what the ranking is based on (Tim, 2026-11-24).
@@ -98,10 +99,30 @@ Same folder: AI Sharc / Inbox / <YYYY-MM-DD>/. File names:
 
 ---
 
+## Part C — Everyday-wording variants (API agents; added in revision 4)
+
+Why: real customers rarely type a ZIP. They ask for a firm "near me", in an area they name, or in their town. These variants show whether the agents name the same firms when asked the way people ask, and whether firms that name the area on their website do better (Spec v2.16 §3). Tasks 1 to 3 stay exactly as they are, as the control.
+
+Who runs them: the API runs only (OpenAI API, agent prefix openai-api; Meta Model API, agent prefix meta-api), on Railway, by naming the variant query_ids in QUERY_IDS. The manual ChatGPT and meta.ai runs and the Muse job keep tasks 1 to 3 only, unless Tim adds a variant to them.
+
+All three variants are AC repair. Each is followed by the same ranking line as tasks 1 to 3 ("Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on."), so the answers can be compared rank for rank, and by the same matching follow-up and outlier questions.
+
+| Task | query_id (Houston 77002) | Exact wording | Location given to the agent |
+|---|---|---|---|
+| 4 — "near me" | hvac-houston-77002-t4 | Who's the best AC repair company near me? | The town, as the API's approximate user_location (city level: Houston, Texas, US). The API cannot be set to a neighbourhood. |
+| 5 — area name | hvac-houston-77002-t5 | Best AC repair in Downtown Houston | None. The area is the name people use for the ZIP, from the town's area search terms (area_name). |
+| 6 — town | hvac-houston-77002-t6 | Who should I call for AC repair in Houston, TX? | None. |
+
+For another town, task 5 uses that ZIP's area name from reference.area_search_terms; a ZIP with no area name has no task 5 until its list is built.
+
+Firms the variants name are matched to the firm list like any other run and are audited under task 2 (AC repair) of the same town and ZIP. No audit is run under a t4 to t6 query_id. The variants are an experiment for comparing wording; they never change a grade.
+
+---
+
 ## What every observation file contains (all agents)
 
 1. Prompt version: v1
-2. query_id (for example hvac-houston-77002-t1) and repeat number
+2. query_id (for example hvac-houston-77002-t1, or t4 to t6 for the Part C variants) and repeat number
 3. Vendor and product (Meta / Muse; OpenAI / ChatGPT; Meta / Meta AI)
 4. Model, if shown
 5. checked_at: date and time sent, ISO 8601 with offset (America/Chicago)

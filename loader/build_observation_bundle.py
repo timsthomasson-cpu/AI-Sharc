@@ -12,7 +12,7 @@ Required Run fields that are blank are reported as warnings and loaded as null.
 import hashlib, json, pathlib, re, sys
 import openpyxl
 
-PAT = re.compile(r'^([a-z0-9-]+)__([a-z]+-[a-z0-9]+-\d{5}-t[123])__r(\d+)__(\d{8}T\d{6}[+-]\d{4})__shopping-query-return\.xlsx$')
+PAT = re.compile(r'^([a-z0-9-]+)__([a-z]+-[a-z0-9]+-\d{5}-t[1-6])__r(\d+)__(\d{8}T\d{6}[+-]\d{4})__shopping-query-return\.xlsx$')
 ISO = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$')
 REQUIRED = ["Vendor", "Product", "checked_at", "query_id", "Repeat number", "Task number", "Task text (exact)",
             "Session state", "Signed-in account", "Fresh session", "Mode used", "Model", "Tools used"]
