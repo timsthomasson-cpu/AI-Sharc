@@ -1,16 +1,18 @@
-"""AI Sharc rules engine — Spec v2.14 (100-point model, points allocation v3).
+"""AI Sharc rules engine — Spec v2.15 (100-point model, points allocation v3).
 
-Implements the scored audit (27 scored Items in 7 Categories) and the 14
-Ranking Suggestions, as defined in the live Audit Specification v2.14
-(approved by Tim 2026-11-28). New audits are stamped spec_version '2.14'
-with 48 rows: 7 Category results + 27 Items + 14 Ranking Suggestions (no
-Gate rows; Spec s.13).
+Implements the scored audit (27 scored Items in 7 Categories) and the 17
+Ranking Suggestions, as defined in the Audit Specification v2.15 (changes
+approved by Tim 2026-12-01). New audits are stamped spec_version '2.15'
+with 51 rows: 7 Category results + 27 Items + 17 Ranking Suggestions (no
+Gate rows; Spec s.13). v2.15 over v2.14: C2.1 passes on any page read
+(s.6.2); a firm failing C2.1 is graded no higher than C, flag Area not
+confirmed (s.8); S14-S16 (s.9).
 
 CONTROLLED VOCABULARY (Spec s.7; enforced by the audit DB CHECK constraint):
   Item:               Pass, Pass with warning, Missing, Conflict, Not accessible
   Category result:    points earned out of points available ("13 of 22 points")
-  Ranking Suggestion: Observed, Recommendation, Not checked for the thirteen
-      Section 6 factors S1-S13; Complete, Suggested, Not checked for the
+  Ranking Suggestion: Observed, Recommendation, Not checked for the sixteen
+      Section 6 factors S1-S16; Complete, Suggested, Not checked for the
       Section 4 suggestion C3.2 BBB accreditation and rating consistent with
       bbb.org (Spec s.4.3 rule 8). C4.1 six-line warranty card is withdrawn
       in v2.14 (C4.6 tests warranty; its other lines are S13) and its code
@@ -55,7 +57,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.14"
+SPEC_VERSION = "2.15"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -82,12 +84,15 @@ PASSED_ITEM_RESULTS = frozenset({PASS, PASS_WITH_WARNING})
 # Grade bands on the 100-point total (Spec s.8). There is no F.
 GRADE_BANDS = [(65, "A"), (50, "B"), (30, "C"), (0, "D")]
 CAPPED_GRADE = "D"
+# Area cap (Spec v2.15 s.8): a firm whose C2.1 fails is graded no higher
+# than C for that query; a D on points stays D.
+AREA_CAPPED_GRADE = "C"
 
 # Audit Data row counts (Spec s.13).
-ROWS_TOTAL = 48
+ROWS_TOTAL = 51
 CATEGORY_ROWS = 7
 ITEM_ROWS = 27
-SUGGESTION_ROWS = 14
+SUGGESTION_ROWS = 17
 
 
 def grade_from_points(total: int) -> str:
@@ -116,6 +121,7 @@ AI_SHARC_SIDE_REASONS = frozenset({"APPROVAL-EXPIRED", "PROXY-REFUSED"})
 NO_READABLE_WEBSITE_REASONS = FIRM_SIDE_REASONS | RENDER_DECIDED_REASONS
 FLAG_NO_READABLE_WEBSITE = "No readable website"
 FLAG_IDENTITY_NOT_CONFIRMED = "Identity not confirmed"
+FLAG_AREA_NOT_CONFIRMED = "Area not confirmed"
 
 # Answer/search crawlers + Claude-User whose block fails C7.1 (Spec s.6.9).
 M1_BLOCKING_TOKENS = (
@@ -233,7 +239,7 @@ GOOGLE_NOT_STORED = "Google's figures and wording are not stored (Spec v2.14 s.4
 def _redacted(platform: str, v: Optional[Dict[str, Any]] = None) -> bool:
     return platform in REDACTED_PLATFORMS or bool((v or {}).get("redacted"))
 
-# The thirteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
+# The sixteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
 SUGGESTION_CODES: Dict[str, str] = {
     "booking_route": "S1",
     "availability": "S2",
@@ -248,6 +254,9 @@ SUGGESTION_CODES: Dict[str, str] = {
     "install_estimate_contents": "S11",
     "sales_visit_answers": "S12",
     "warranty_details": "S13",
+    "location_page": "S14",
+    "area_structured_data": "S15",
+    "listing_service_area": "S16",
 }
 SUGGESTION_IDS = tuple(SUGGESTION_CODES)
 LEVER_IDS = SUGGESTION_IDS  # v1.22 alias
@@ -266,6 +275,9 @@ SUGGESTION_LABELS: Dict[str, str] = {
     "install_estimate_contents": "Installation estimate contents",
     "sales_visit_answers": "Answers to sales-visit questions",
     "warranty_details": "Warranty details beyond C4.6",
+    "location_page": "Location page for the searched area",
+    "area_structured_data": "Service area in structured data and llms.txt",
+    "listing_service_area": "Listings show the same service area",
 }
 
 # The Section 4 Ranking Suggestion (Spec s.6.3): C3.2 only from v2.14.
@@ -356,7 +368,7 @@ class Row:
     lever_id: Optional[str] = None   # Section 6 suggestion id
     points: int = 0
     points_available: int = 0
-    code: Optional[str] = None       # S1-S13 for Section 6 suggestions
+    code: Optional[str] = None       # S1-S16 for Section 6 suggestions
 
     def as_dict(self) -> Dict[str, Any]:
         return {
@@ -842,14 +854,29 @@ def _page_item(item_id: str, page: Dict[str, Any], field: str,
 
 
 def check_c21_area_page(ev: Dict[str, Any], defs: Definitions) -> Row:
-    """C2.1 service-area page naming town and ZIP — 7 points."""
+    """C2.1 service-area page naming town and ZIP — 7 points. From Spec
+    v2.15 s.6.2 the town and ZIP may be named on the service-area page or on
+    any other page of the firm's website that the audit reads; the evidence
+    URL is the page where they were found (ev["found_url"])."""
     page = ev.get("service_area_page") or {}
-    return _page_item("C2.1", page, "names_town_zip",
-                      "Service-area page names %s, TX %s."
-                      % (ev.get("town", ""), ev.get("zip", "")),
-                      "Service-area page does not name %s, TX %s."
-                      % (ev.get("town", ""), ev.get("zip", "")),
-                      defs)
+    town, zip_ = ev.get("town", ""), ev.get("zip", "")
+    if not page.get("accessible", True):
+        return _item("C2.1", NOT_ACCESSIBLE,
+                     "Service-area page could not be read: %s"
+                     % page.get("reason", ""), defs)
+    if page.get("names_town_zip"):
+        return _item("C2.1", PASS, "Service-area page names %s, TX %s." % (town, zip_), defs)
+    if ev.get("found_url"):
+        row = _item("C2.1", PASS,
+                    "%s, TX %s named on %s (not on the service-area page; any page "
+                    "read counts, Spec v2.15 s.6.2)." % (town, zip_, ev["found_url"]), defs)
+        row.source_url = ev["found_url"]
+        return row
+    pages = ev.get("pages_read") or []
+    return _item("C2.1", MISSING,
+                 "%s, TX %s is not named on the service-area page or on any other "
+                 "page read (%d page%s)." % (town, zip_, len(pages) or 1,
+                                             "" if len(pages) == 1 else "s"), defs)
 
 
 def check_c22_install_repair(ev: Dict[str, Any], defs: Definitions) -> Row:
@@ -1250,7 +1277,7 @@ ITEM_CHECKS = {
 assert tuple(ITEM_CHECKS) == ITEM_ORDER
 
 # ---------------------------------------------------------------------------
-# Section 6 Ranking Suggestions S1-S13 (Observed / Recommendation / Not
+# Section 6 Ranking Suggestions S1-S16 (Observed / Recommendation / Not
 # checked) — Spec s.4.3 rule 8, s.9. Never scored, never affect the Grade.
 # ---------------------------------------------------------------------------
 
@@ -1495,6 +1522,66 @@ def check_suggestion_warranty_details(ev: Dict[str, Any], defs: Definitions) -> 
                        % (", ".join(found) or "none", ", ".join(missing)), defs)
 
 
+def check_suggestion_location_page(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """S14 Location page for the searched area (Spec v2.15 s.4.3 rule 8):
+    Observed if a page read has the searched ZIP or an area name on the
+    town's area search terms list in its page title or main heading,
+    together with the town; the URL is recorded."""
+    lv = ev or {}
+    if not lv.get("accessible", False):
+        return _suggestion("location_page", NOT_CHECKED,
+                           "Location page could not be checked: %s" % lv.get("reason", ""),
+                           defs)
+    if lv.get("url"):
+        return _suggestion("location_page", OBSERVED,
+                           "Page titled \"%s\" names %s (%s)."
+                           % (lv.get("title", ""), lv.get("term", ""), lv["url"]), defs)
+    terms = lv.get("terms") or []
+    return _suggestion("location_page", RECOMMENDATION,
+                       "No page read has %s in its title or main heading with the town."
+                       % (" or ".join(terms[:3]) or "the ZIP or area name"), defs)
+
+
+def check_suggestion_area_structured_data(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """S15 Service area in structured data and llms.txt (Spec v2.15 s.4.3
+    rule 8): Observed if areaServed or llms.txt names the searched ZIP or an
+    area name on the list; the town alone is a Recommendation."""
+    lv = ev or {}
+    if not lv.get("accessible", False):
+        return _suggestion("area_structured_data", NOT_CHECKED,
+                           "Structured data and llms.txt could not be checked: %s"
+                           % lv.get("reason", ""), defs)
+    if lv.get("found"):
+        return _suggestion("area_structured_data", OBSERVED,
+                           "%s names %s." % (lv.get("where", ""), lv["found"]), defs)
+    if lv.get("town_only"):
+        return _suggestion("area_structured_data", RECOMMENDATION,
+                           "%s names the town only, not the ZIP or the area name."
+                           % lv.get("town_only"), defs)
+    return _suggestion("area_structured_data", RECOMMENDATION,
+                       "Neither areaServed in the structured data nor llms.txt names "
+                       "the ZIP or the area name.", defs)
+
+
+def check_suggestion_listing_service_area(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """S16 Listings show the same service area (Spec v2.15 s.4.3 rule 8):
+    Not checked while no listing source the audit reads shows a service
+    area (the Google Places API returns none; Bing and Apple cannot be
+    checked automatically)."""
+    lv = ev or {}
+    if lv.get("listing_area_includes"):
+        return _suggestion("listing_service_area", OBSERVED,
+                           "%s shows a service area including %s."
+                           % (lv.get("listing", "A listing"), lv["listing_area_includes"]), defs)
+    if lv.get("listing_area_read"):
+        return _suggestion("listing_service_area", RECOMMENDATION,
+                           "%s shows a service area that does not include the town or ZIP."
+                           % lv.get("listing", "The listing"), defs)
+    return _suggestion("listing_service_area", NOT_CHECKED,
+                       "Not checked: no listing source the audit reads shows a service "
+                       "area yet (Spec v2.15 s.4.3 rule 8).", defs)
+
+
 SUGGESTION_CHECKS = {
     "booking_route": check_suggestion_booking_route,
     "availability": check_suggestion_availability,
@@ -1509,6 +1596,9 @@ SUGGESTION_CHECKS = {
     "install_estimate_contents": check_suggestion_install_estimate,
     "sales_visit_answers": check_suggestion_sales_visit,
     "warranty_details": check_suggestion_warranty_details,
+    "location_page": check_suggestion_location_page,
+    "area_structured_data": check_suggestion_area_structured_data,
+    "listing_service_area": check_suggestion_listing_service_area,
 }
 assert tuple(SUGGESTION_CHECKS) == SUGGESTION_IDS
 
@@ -1689,6 +1779,7 @@ class AuditResult:
     no_readable_website: bool = False
     access_reason: Optional[str] = None   # Inability to Access Website Reason when flagged
     identity_not_confirmed: bool = False
+    area_not_confirmed: bool = False
     identity_note: str = ""
     flags: List[str] = field(default_factory=list)
     grade_cap_reason: str = ""
@@ -1715,6 +1806,7 @@ class AuditResult:
             "no_readable_website": self.no_readable_website,
             "access_reason": self.access_reason,
             "identity_not_confirmed": self.identity_not_confirmed,
+            "area_not_confirmed": self.area_not_confirmed,
             "identity_note": self.identity_note,
             "flags": list(self.flags),
             "grade_cap_reason": self.grade_cap_reason,
@@ -1776,8 +1868,8 @@ def _category_rows(item_rows: List[Row], result: "AuditResult",
 def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 evidence: Dict[str, Any], defs: Definitions,
                 spec_version: str = SPEC_VERSION) -> AuditResult:
-    """Score one audit from its evidence. Returns the 48 rows (27 Items, 7
-    Category results, 13 Section 6 Ranking Suggestions, C3.2) plus the
+    """Score one audit from its evidence. Returns the 51 rows (27 Items, 7
+    Category results, 16 Section 6 Ranking Suggestions, C3.2) plus the
     grade, counts and flags (Spec v2.14 s.5, s.8, s.13)."""
     result = AuditResult(firm=firm, query=query, town_zip=town_zip,
                          date_checked=date_checked, spec_version=spec_version)
@@ -1792,7 +1884,7 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
 
     if outcome == "unverified":
         # A reason on AI Sharc's side, or a read the rendered method has not
-        # decided: no grade, not ranked, until a re-check (Spec s.5). The 48
+        # decided: no grade, not ranked, until a re-check (Spec s.5). The 51
         # rows are still emitted so the audit reconciles (Spec s.13).
         result.unverified = True
         result.unverified_reason = reason
@@ -1854,7 +1946,7 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
     cat_rows, seq = _category_rows(item_rows, result, seq)
     rows.extend(cat_rows)
 
-    # --- Ranking Suggestions S1-S13, then C3.2 -------------------------------
+    # --- Ranking Suggestions S1-S16, then C3.2 -------------------------------
     nrw_sugg_note = ("Not checked — No readable website (%s); the suggestion "
                      "needs the firm's own site." % reason) if nrw else ""
     for sid in SUGGESTION_IDS:
@@ -1908,13 +2000,27 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
         result.grade = CAPPED_GRADE
         result.grade_cap_reason = "Grade capped at D: %s (Spec v2.14 s.8); total " \
             "%d points." % ("; ".join(caps), result.total_points)
+    # Area cap (Spec v2.15 s.8): C2.1 failed for the searched town and ZIP.
+    # The D caps take precedence; a No readable website firm already fails
+    # C2.1 and is capped at D, so the flag is not added for it.
+    c21 = next(r for r in item_rows if r.item_id == "C2.1")
+    if (spec_version != "2.14" and not result.no_readable_website
+            and c21.result not in PASSED_ITEM_RESULTS):
+        result.area_not_confirmed = True
+        result.flags.append(FLAG_AREA_NOT_CONFIRMED)
+        if not caps and result.points_grade in ("A", "B"):
+            result.grade = AREA_CAPPED_GRADE
+            result.grade_cap_reason = (
+                "Grade capped at C: Area not confirmed — %s is not named on any page "
+                "of the website read (Spec v2.15 s.8); total %d points, %s on points."
+                % (town_zip, result.total_points, result.points_grade))
     _reconcile(result, item_rows)
     return result
 
 
 def _reconcile(result: AuditResult, item_rows: List[Row]) -> None:
-    """Spec s.13 reconciliation: 48 rows = 7 Category results + 27 Items +
-    14 Ranking Suggestions; points reconcile against the allocation."""
+    """Spec s.13 reconciliation: 51 rows = 7 Category results + 27 Items +
+    17 Ranking Suggestions; points reconcile against the allocation."""
     rows = result.rows
     assert len(rows) == ROWS_TOTAL, "expected %d rows, got %d" % (ROWS_TOTAL, len(rows))
     assert len(item_rows) == ITEM_ROWS
@@ -1940,7 +2046,7 @@ def top_percent(rank: int, eligible_count: int) -> int:
 
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.14.json")
+AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.15.json")
 LEGACY_DEFINITIONS_PATH = os.path.join(_HERE, "definitions.json")
 
 

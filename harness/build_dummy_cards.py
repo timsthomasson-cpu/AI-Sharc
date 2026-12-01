@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Render the dummy (sample-data) Preliminary and Final Report Cards.
 
-Rev 2, 2026-11-28 — approved by Tim 2026-11-28, written from Audit
-Specification v2.14 (sections 5, 6, 8, 9 and 11). Rebuilt from the Rev 1
+Rev 3, 2026-12-01 — written from Audit Specification v2.15 (changes
+approved by Tim 2026-12-01: ranking suggestions S14-S16, the area cap at C
+and the C2.1 fix text built from the area search terms; sections 5, 6, 8, 9
+and 11). Rev 2 (2026-11-28) followed v2.14. Rebuilt from the Rev 1
 PDFs of 2026-11-19 (governing/originals/), which were WeasyPrint renders of
 the same template as the website sample cards; the CSS below is that
 template's CSS with the Grade F colours removed.
@@ -13,13 +15,14 @@ as Spec section 11 requires; every subtotal is computed from ITEMS below and
 checked by reconcile() before anything is written.
 
 Output (default):
-  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-11-28 - Rev 2.pdf
-  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-11-28 - Rev 2.pdf
+  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-01 - Rev 3.pdf
+  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-01 - Rev 3.pdf
 
 Run with WeasyPrint 70.0 installed:
     python harness/build_dummy_cards.py [--html-only] [--out DIR]
     python harness/build_dummy_cards.py --flag no-readable-website --out /tmp/x
     python harness/build_dummy_cards.py --flag identity-not-confirmed --out /tmp/x
+    python harness/build_dummy_cards.py --flag area-not-confirmed --out /tmp/x
 The --flag variants are for checking the capped-grade template text only;
 they are never written to governing/originals.
 """
@@ -32,10 +35,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 OUT_DEFAULT = os.path.join(REPO, "governing", "originals")
 
-CARD_REV = "Rev. 2 — 2026-11-28"
-FILE_DATE = "2026-11-28"
-FILE_REV = "Rev 2"
-SPEC_VERSION = "2.14"
+CARD_REV = "Rev. 3 — 2026-12-01"
+FILE_DATE = "2026-12-01"
+FILE_REV = "Rev 3"
+SPEC_VERSION = "2.15"
 HARD_RULES_VERSION = "2026-11-28"
 
 FIRM = "Example Heating & Air Conditioning"
@@ -201,7 +204,8 @@ ITEMS = [
 GRADING_KEY = [
     ("A", "65 points or more"),
     ("B", "50–64 points"),
-    ("C", "30–49 points"),
+    ("C", "30–49 points; also every firm flagged Area not confirmed that scores 50 "
+          "or more"),
     ("D", "Below 30 points; also every firm flagged No readable website or whose "
           "identity is not confirmed, whatever its points"),
 ]
@@ -261,8 +265,10 @@ class Score:
         self.high = sum(1 for i in ITEMS if not i[4])
         band = ("A" if self.total >= 65 else "B" if self.total >= 50
                 else "C" if self.total >= 30 else "D")
-        self.capped = bool(flags)
-        self.grade = "D" if self.capped else band
+        d_caps = {"no-readable-website", "identity-not-confirmed"} & set(flags)
+        self.capped = bool(d_caps) or ("area-not-confirmed" in flags and band in "AB")
+        self.grade = ("D" if d_caps else
+                      "C" if "area-not-confirmed" in flags and band in "AB" else band)
         self.percentile = ceil_div_pct(ELIGIBLE - RANK, ELIGIBLE)
 
 
@@ -313,8 +319,14 @@ def company():
 
 
 def cap_statement(sc):
-    """Why the grade is capped at D (Spec 5, 6.6, 8). Empty when not capped."""
+    """Why the grade is capped (Spec 5, 6.6, 8). Empty when not capped."""
     out = []
+    if "area-not-confirmed" in sc.flags:
+        out.append('<p class="capnote"><b>Area not confirmed.</b> Your website does not '
+                   'name ' + esc(TOWN_ZIP) + ' on any page we read, so a Shopping Agent '
+                   'cannot place you in the area searched. The grade is no higher than C '
+                   'for this search, whatever the total; your total is ' + str(sc.total) +
+                   ' of 100 points. See item C2.1 for the fix.</p>')
     if "no-readable-website" in sc.flags:
         out.append('<p class="capnote"><b>Grade capped at D — No readable website.</b> '
                    'Your total is ' + str(sc.total) + ' of 100 points; the grade is D '
@@ -401,6 +413,8 @@ def donut(sc):
         flag = " — flag: No readable website"
     elif "identity-not-confirmed" in sc.flags:
         flag = " — flag: identity not confirmed"
+    elif "area-not-confirmed" in sc.flags:
+        flag = " — flag: Area not confirmed"
     return ('<div class="rankdonut"><svg viewBox="0 0 120 120" width="132" height="132">'
             '<circle cx="60" cy="60" r="50" fill="none" stroke="#E2E8F0" stroke-width="10"/>'
             '<circle cx="60" cy="60" r="50" fill="none" stroke="' + color + '" '
@@ -432,20 +446,27 @@ HARD_RULES = (
     "or a website that cannot be read for a reason on the firm’s side) and identity not "
     "confirmed (the website names a different business from the listings, and no phone "
     "number, street address or licence number ties them). When either applies, the card "
-    "shows the total points and states why the grade is capped; neither applies to this "
-    "firm. A closed firm is not audited and receives no Report Card. The fourteen ranking "
+    "shows the total points and states why the grade is capped. A third condition caps the "
+    "grade at C: Area not confirmed (the website does not name the town and ZIP searched on "
+    "any page read). None applies to this firm. A closed firm is not audited and receives no Report Card. The seventeen ranking "
     "suggestions — C3.2 BBB accreditation and rating consistent with bbb.org, and the "
-    "thirteen Section 6 suggestions (booking and quote route, availability, price for "
+    "sixteen Section 6 suggestions (booking and quote route, availability, price for "
     "this user, brand and system coverage, service-area dispatch, machine discovery "
     "(llms.txt), EPA 608 certification, utility and tax rebates, Bing Places and Apple "
     "Maps listings, repair-or-replace guidance, installation estimate contents, answers "
-    "to sales-visit questions, and warranty details beyond C4.6) — are recommendations, "
+    "to sales-visit questions, warranty details beyond C4.6, a location page for the searched area, the service "
+    "area in structured data and llms.txt, and listings that show the same service area) "
+    "— are recommendations, "
     "not scored, and never change your grade. A ranking suggestion is shown as observed "
     "only where public evidence directly proves it; otherwise it is shown as a "
     "recommendation.")
 
 REVISION_NOTE = (
-    "Revision note (dummy card): Rev. 2 — 2026-11-28 — approved by Tim 2026-11-28. Rebuilt "
+    "Revision note (dummy card): Rev. 3 — 2026-12-01 — Audit Specification v2.15: ranking "
+    "suggestions S14 location page for the searched area, S15 service area in structured "
+    "data and llms.txt, and S16 listings show the same service area added; the Grading Key "
+    "states the Area not confirmed cap at C; a failed C2.1 now gets a fix built from the "
+    "town's area search terms. Rev. 2 — 2026-11-28 — approved by Tim 2026-11-28. Rebuilt "
     "from Rev. 1 (2026-11-19) to Audit Specification v2.14: 27 items on points allocation "
     "v3 (C1.4 review volume; G6 split into G6.1 Google, G6.2 Meta, G6.3 Yelp; new C3.3 "
     "insurance, C4.5 financing and C4.6 warranty parts and labour years); C4.1 six-line "
@@ -520,7 +541,25 @@ def preliminary(sc):
 # ---------------------------------------------------------------------------
 DEV = "If you do not edit your website yourself, ask your website developer to "
 SP = SERVICE_PAGE
+AREA_TERMS = ("75000", "Example Town, TX", "Old Town", "Riverside", "Example County")
 FIXES = {
+    "C2.1": (
+        "Example Town, TX 75000 is not named on the service-area page or on any other page "
+        "of the website that was read. The site names only a wider region. Source: " + SP +
+        ". Status: Fail.",
+        "Shopping Agents decide whether you serve a ZIP from a few place terms: the ZIP, the "
+        "name people use for the area, the town, and where you are based. A wider region or "
+        "a long ZIP list alone is weak evidence, so the agent leaves you out.",
+        "Publish a page for the area you serve that names it the way customers search: "
+        "“Example Town, TX 75000” and “Old Town” in the page title and first paragraph. Link "
+        "it from your service-area page and your home page. On that page, say where your "
+        "technicians are dispatched from and how quickly you reach the area. List the "
+        "neighbouring areas you also serve — Riverside and the rest of Example County. Name "
+        "the area together with your urgent services, such as “same-day AC repair in Old "
+        "Town”. Do not rely on a region name or a long ZIP list alone: shopping agents treat "
+        "both as weak evidence that you serve 75000. Search terms for this area: "
+        + ", ".join(AREA_TERMS) + ". Fixing this item is worth 7 points. " + DEV +
+        "publish the page and link it."),
     "C1.2": (
         "Website claims a customer review rating of 4.9, while the Google profile shows "
         "4.6 on 1,234 reviews. The figures conflict, so a Shopping Agent cannot tell which "
@@ -730,7 +769,7 @@ LLMS = ("<br># [FIRM NAME] — llms.txt<br># Services and service area, in plain
         "ZIP]<br>- [ADDITIONAL TOWN, ZIP]<br><br>## Contact<br>- Phone: [PHONE]<br>- Website: "
         "[WEBSITE]")
 
-# (name, suggestion html, observed?) — S1 to S13, Spec 9.
+# (name, suggestion html, observed?) — S1 to S16, Spec 9.
 SUGGESTIONS = [
     ("Booking and quote route",
      "Put verbiage on the website that explains exactly how to get a quote or book an "
@@ -806,6 +845,20 @@ SUGGESTIONS = [
      "4. How to claim: call us first at [unique primary phone], we will diagnose, tell you "
      "the labour cost before work, and order the part.<br>"
      "Full terms may be linked.", False),
+    ("Location page for the searched area",
+     "Publish a page whose title and main heading name the area the way customers search "
+     "— for example “AC Repair in Old Town, Example Town, TX 75000” — and link it from your "
+     "service-area page. Shopping Agents prefer a page about the area over a long list of "
+     "ZIP codes.", False),
+    ("Service area in structured data and llms.txt",
+     "Name the ZIP codes and areas you serve in your LocalBusiness structured data "
+     "(areaServed) and in your /llms.txt — for example 75000 and Old Town — not only the "
+     "town. Shopping agents read both directly.", False),
+    ("Listings show the same service area",
+     "Set the same service area — the towns and ZIP codes on your website — on your Google "
+     "Business Profile, Bing Places, Apple Business Connect and Yelp listings. AI Sharc "
+     "cannot yet read listing service areas automatically, so this stays a suggestion "
+     "until it can.", False),
 ]
 
 
@@ -837,7 +890,7 @@ def final(sc):
                'accreditation and rating consistent with bbb.org carries no points. Item '
                'results for this example are dummy data, built from the 3 November 2026 '
                'example fix list and scored on points allocation v3 (Audit Specification '
-               'v2.14); the results for the items new in v2.14 are illustrative.</p></div>')
+               'v2.15); the results for the items new in v2.14 are illustrative.</p></div>')
     for n, (name, _) in enumerate(CATEGORIES, 1):
         e, a = sc.cat[name]
         out.append('<div class="card"><h2 class="cat">Category %d — %s — %d of %d points</h2>'
@@ -911,7 +964,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=OUT_DEFAULT)
     ap.add_argument("--html-only", action="store_true")
-    ap.add_argument("--flag", choices=["no-readable-website", "identity-not-confirmed"])
+    ap.add_argument("--flag", choices=["no-readable-website", "identity-not-confirmed",
+                                       "area-not-confirmed"])
     ap.add_argument("--reason", default="NO-WEBSITE", choices=sorted(ACCESS_REASONS))
     args = ap.parse_args()
     flags = {}
@@ -919,6 +973,11 @@ def main():
         flags["no-readable-website"] = args.reason
     elif args.flag == "identity-not-confirmed":
         flags["identity-not-confirmed"] = True
+    elif args.flag == "area-not-confirmed":
+        # C2.1 fails; the area cap (Spec v2.15 s.8) keeps the grade at C or below.
+        flags["area-not-confirmed"] = True
+        ITEMS[:] = [(c, cat, lab, pts, False if c == "C2.1" else ok)
+                    for c, cat, lab, pts, ok in ITEMS]
     if flags and os.path.abspath(args.out) == os.path.abspath(OUT_DEFAULT):
         sys.exit("--flag variants are test renders; pass --out to a scratch folder")
     sc = Score(flags)

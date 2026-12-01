@@ -5,12 +5,13 @@ Usage: build_bundle.py <run_dir> <out.json>
   <run_dir> holds, per audit, <prefix>__audit-data.json, __summary.json and __delivery-check.json
   (any folder layout; files are found by name).
 
-Checks (Spec v2.14 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
+Checks (Spec v2.15 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
 offset equal to the filename timestamp, vendor/product/spec_version present, the row counts for the
 file's spec_version, controlled vocabulary, a source URL on every Item row except Not accessible /
 Not completed.
-  * spec_version '2.14' (new audits): 48 rows (7 Category result / 27 Item / 14 Ranking Suggestion),
-    and the run block carries no_readable_website (boolean), access_reason (the Inability to Access
+  * spec_version '2.15' (new audits, Spec v2.15): 51 rows (7 Category result / 27 Item / 17 Ranking
+    Suggestion, S14-S16 added); spec_version '2.14' (audits run under v2.14, still graded and ranked
+    until the firm is re-audited): 48 rows (7 / 27 / 14). For both, the run block carries no_readable_website (boolean), access_reason (the Inability to Access
     Website Reason when no_readable_website is true, otherwise null) and identity_not_confirmed
     (boolean).
   * spec_version '2.1' to '2.6' (historical test data, Spec §13): 36 rows (7/21/8), accepted as
@@ -36,9 +37,13 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("populates", "Populates")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
-CURRENT_VERSION = "2.14"
+CURRENT_VERSION = "2.15"
+# Graded (non-historical) versions: v2.14 audits stay graded and ranked, without the v2.15 area cap,
+# until the firm is re-audited under v2.15 (Spec v2.15 §13).
+GRADED_VERSIONS = ("2.14", "2.15")
 HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-ROW_COUNTS = {CURRENT_VERSION: (48, {"Category result": 7, "Item": 27, "Ranking Suggestion": 14})}
+ROW_COUNTS = {"2.15": (51, {"Category result": 7, "Item": 27, "Ranking Suggestion": 17}),
+              "2.14": (48, {"Category result": 7, "Item": 27, "Ranking Suggestion": 14})}
 ROW_COUNTS.update({v: (36, {"Category result": 7, "Item": 21, "Ranking Suggestion": 8}) for v in HISTORICAL_VERSIONS})
 # Inability to Access Website Reasons that put a firm under the No readable website rule (Spec v2.14 §5).
 NO_READABLE_WEBSITE_REASONS = {"NO-WEBSITE", "CERT-INVALID", "PARKED", "DEAD", "SUSPENDED", "WRONG-CONTENT",
@@ -57,7 +62,7 @@ def check_run_v214(r):
     p = []
     if (str(r.get("vendor") or "").strip().lower() != HARNESS_VENDOR.lower()
             or str(r.get("product") or "").strip().lower() != HARNESS_PRODUCT.lower()):
-        p.append(f"vendor/product {r.get('vendor')!r}/{r.get('product')!r} not accepted for spec_version 2.14: "
+        p.append(f"vendor/product {r.get('vendor')!r}/{r.get('product')!r} not accepted for spec_version {r.get('spec_version')}: "
                  f"agent audits are retired (Spec v2.14 §13); a 2.14 audit is the harness audit "
                  f"({HARNESS_VENDOR} / {HARNESS_PRODUCT})")
     for k in ("no_readable_website", "identity_not_confirmed"):
@@ -95,7 +100,7 @@ def check(path, d):
     if version and version not in ROW_COUNTS:
         p.append(f"spec_version {version!r} not accepted (current {CURRENT_VERSION}; historical "
                  f"{', '.join(HISTORICAL_VERSIONS)})")
-    if version == CURRENT_VERSION:
+    if version in GRADED_VERSIONS:
         p.extend(check_run_v214(r))
     rows = d.get("rows", [])
     n = {t: sum(1 for x in rows if x.get("Row type") == t) for t in ("Category result", "Item", "Ranking Suggestion")}
@@ -131,7 +136,7 @@ def main(run_dir, out):
             rejected.append({"file": f.name, "problems": probs}); continue
         s = json.loads(summ.read_bytes())
         r = d["run"]
-        current = r["spec_version"] == CURRENT_VERSION
+        current = r["spec_version"] in GRADED_VERSIONS
         audits.append({
             "file": f.name, "file_hash": hashlib.sha256(raw).hexdigest(),
             "firm": {"firm_id": r["firm_id"], "name": r["firm"], "primary_business_category": r.get("primary_business_category"),

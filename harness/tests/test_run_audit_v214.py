@@ -1,7 +1,7 @@
 """Spec v2.14 runner tests: the text scanners, website-access evidence,
 listing category fit, build_evidence end to end on faked fetchers (no
 network), the audit-data.json run block, and the harness output accepted
-by loader/build_bundle.py (48 rows, 7/27/14)."""
+by loader/build_bundle.py (51 rows, 7/27/17, from v2.15)."""
 import json
 import os
 import sys
@@ -130,7 +130,7 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     result = score_audit(FIRM["name"], run_audit.QUERY, run_audit.TOWN_ZIP, "2026-11-28",
                          evidence, DEFS)
     it = _items(result)
-    assert len(result.rows) == 48
+    assert len(result.rows) == 51
     assert it["C3.3"].result == "Pass"
     assert it["C4.5"].result == "Pass"
     assert it["C4.6"].result == "Pass", it["C4.6"].evidence
@@ -156,11 +156,11 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     audit_file = run_audit.find_output_file(str(out_dir), "audit-data")
     data = json.load(open(audit_file))
     run = data["run"]
-    assert run["spec_version"] == "2.14"
+    assert run["spec_version"] == "2.15"
     assert run["no_readable_website"] is False and run["access_reason"] is None
     assert run["identity_not_confirmed"] is False
     assert run["service_type"] == "residential"
-    assert len(data["rows"]) == 48
+    assert len(data["rows"]) == 51
     assert [r["Item"] for r in data["rows"] if r["Row type"] == "Ranking Suggestion"][-1] \
         == "C3.2 BBB accreditation and rating consistent with bbb.org"
     import build_bundle
