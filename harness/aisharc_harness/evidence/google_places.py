@@ -364,17 +364,30 @@ def reresolve(read: GoogleRead, firm_name: str, town: str, phones, websites) -> 
                    api_key(), read.search)
 
 
-def sanitise(text: str, read: Optional[GoogleRead]) -> str:
+def sanitise(text: str, read: Optional[GoogleRead], keep=()) -> str:
     """Belt and braces: remove any Google value from a text before it is
-    written. Used on notes and evidence when a Google read is in memory."""
+    written. Used on notes and evidence when a Google read is in memory.
+    `keep` holds texts the audit read from the firm's own sources (the
+    URLs of the website pages it fetched). A Google value inside one of
+    them is the firm's own data, not a Google value, so it is left as it is
+    (2026-12-01: a page URL that began with the website Google lists was
+    cut to "[Google value not stored]service-area/...")."""
     if not text or not read or not read.facts:
         return text
     f = read.facts
     out = text
+    held = {}
+    for i, k in enumerate(sorted({k for k in keep if k}, key=len, reverse=True)):
+        if k in out:
+            token = "\x00KEEP%d\x00" % i
+            held[token] = k
+            out = out.replace(k, token)
     for val in (f.get("name"), f.get("phone"), f.get("address"), f.get("website")):
         if val and len(str(val)) >= 4 and str(val) in out:
             out = out.replace(str(val), "[Google value not stored]")
     for d in (f.get("hours") or {}).get("weekday_descriptions") or []:
         if d and d in out:
             out = out.replace(d, "[Google value not stored]")
+    for token, k in held.items():
+        out = out.replace(token, k)
     return out

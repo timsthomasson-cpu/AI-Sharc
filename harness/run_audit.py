@@ -2486,9 +2486,15 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
     if google is not None:
         google.item_results = {r.item_id: r.result for r in result.rows
                                if r.row_type == "Item" and r.item_id in google_items}
+        own = set()
+        for key in ("website_url", "home_url", "service_url", "c2_url", "contact_url",
+                    "warranty_url", "privacy_url", "terms_url"):
+            if (pages or {}).get(key):
+                own.add(pages[key])
+        own.update(ap["url"] for ap in (pages or {}).get("area_pages") or [])
         for r in list(result.rows) + list(result.human_review):
-            r.evidence = GP.sanitise(r.evidence, google)
-        notes = [GP.sanitise(n, google) for n in notes]
+            r.evidence = GP.sanitise(r.evidence, google, keep=own)
+        notes = [GP.sanitise(n, google, keep=own) for n in notes]
     google_stored = google.stored() if google is not None else None
     run_record = {
         "run_id": RUN_ID,
