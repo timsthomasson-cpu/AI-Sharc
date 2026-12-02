@@ -3,7 +3,7 @@
 Date: 2026-11-24 — approved by Tim 2026-11-24
 Revision 2: 2026-11-25 — matching follow-up and session rules added (Tim: "use the method that is the most reliable", 2026-11-25). The three task texts are unchanged; runs stay prompt version v1.
 Revision 3: 2026-11-28 — approved by Tim 2026-11-28. Outlier questions added after the matching follow-up, in Tim's wording (2026-11-28), to match Shopping Agent Observation Design Rev 19 §2.11; the session rule on follow-ups now names the two allowed follow-ups. The three task texts are unchanged; runs stay prompt version v1.
-Revision 4: 2026-12-01 — approved by Tim 2026-12-01 ("I approve your suggestions for the shopping queries"; the original tasks kept). Part C added: three everyday-wording variants, tasks 4 to 6, run on the API agents beside tasks 1 to 3 (Spec v2.16 §3). Tasks 1 to 3 are unchanged and stay the control; runs stay prompt version v1.
+Revision 4: 2026-12-01 — approved by Tim 2026-12-01; later the same day Tim added tasks 4 to 6 to his manual runs (Part C) ("I approve your suggestions for the shopping queries"; the original tasks kept). Part C added: three everyday-wording variants, tasks 4 to 6, run on the API agents beside tasks 1 to 3 (Spec v2.16 §3). Tasks 1 to 3 are unchanged and stay the control; runs stay prompt version v1.
 Based on: Muse Clean-Instance Shopping Query — Houston HVAC, Rev 1
 Changes from Muse Rev 1:
 - Each task now asks the agent to rank the firms. Muse gets "using Muse ranking". ChatGPT and meta.ai are asked for their own assessment, not a ranking copied from another site, and to say what the ranking is based on (Tim, 2026-11-24).
@@ -103,7 +103,7 @@ Same folder: AI Sharc / Inbox / <YYYY-MM-DD>/. File names:
 
 Why: real customers rarely type a ZIP. They ask for a firm "near me", in an area they name, or in their town. These variants show whether the agents name the same firms when asked the way people ask, and whether firms that name the area on their website do better (Spec v2.16 §3). Tasks 1 to 3 stay exactly as they are, as the control.
 
-Who runs them: the API runs only (OpenAI API, agent prefix openai-api; Meta Model API, agent prefix meta-api), on Railway, by naming the variant query_ids in QUERY_IDS. The manual ChatGPT and meta.ai runs and the Muse job keep tasks 1 to 3 only, unless Tim adds a variant to them.
+Who runs them: the API runs only (OpenAI API, agent prefix openai-api; Meta Model API, agent prefix meta-api), on Railway, by naming the variant query_ids in QUERY_IDS. The Muse job keeps tasks 1 to 3 only, unless Tim adds a variant to it. Tim added tasks 4 to 6 to the manual ChatGPT and meta.ai runs on 2026-12-01; they follow the Part B session rules, and task 4 is run only with a VPN set to the town (the location setting is recorded), since "near me" uses where the browser appears to be.
 
 All three variants are AC repair. Each is followed by the same ranking line as tasks 1 to 3 ("Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on."), so the answers can be compared rank for rank, and by the same matching follow-up and outlier questions.
 

@@ -5,3 +5,7 @@
 alter table public.agent_runs drop constraint if exists agent_runs_query_id_check;
 alter table public.agent_runs add constraint agent_runs_query_id_check
   check (query_id ~ '^[a-z]+-[a-z0-9]+-[0-9]{5}-t[1-6]$');
+
+-- Added 2026-12-01 when the first variant runs were loaded: the task-number check also allows 4-6.
+alter table public.agent_runs drop constraint if exists agent_runs_task_number_check;
+alter table public.agent_runs add constraint agent_runs_task_number_check check (task_number between 1 and 6);

@@ -169,3 +169,18 @@ class TestAreaEvidence(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestGoogleSanitiseKeep(unittest.TestCase):
+    """The firm's own page URLs are not cut by the Google redaction (2026-12-01)."""
+
+    def test_own_url_kept_google_value_removed(self):
+        from aisharc_harness.evidence import google_places as GP
+        read = GP.GoogleRead("found", "2026-12-01T00:00:00-06:00",
+                             facts={"website": "https://www.nicksplumbing.com/", "phone": "+17135550100"})
+        url = "https://www.nicksplumbing.com/service-area/midtown-plumber"
+        text = "Houston, TX 77002 named on %s; Google lists https://www.nicksplumbing.com/ and +17135550100." % url
+        out = GP.sanitise(text, read, keep={url})
+        self.assertIn(url, out)
+        self.assertNotIn("+17135550100", out)
+        self.assertIn("Google lists [Google value not stored]", out)
