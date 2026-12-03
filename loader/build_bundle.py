@@ -81,6 +81,18 @@ def check_run_v214(r):
     return p
 
 
+# Spec v2.17 s.4.3 rule 2: an Item the audit could not read is recorded as Missing, its note starting
+# with this prefix. Such a row has no source URL, as a Not accessible row had none before v2.17. So has a
+# website Item of a firm with no readable website (run.no_readable_website).
+NOT_READ_PREFIX = "Not read (recorded as Missing, Spec v2.17)"
+
+
+def missing_without_source_ok(res, row, run):
+    if res != "Missing":
+        return False
+    return str(row.get("Evidence note") or "").startswith(NOT_READ_PREFIX) or bool(run.get("no_readable_website"))
+
+
 def check(path, d):
     p, m = [], PAT.match(path.name)
     if not m:
@@ -113,7 +125,8 @@ def check(path, d):
         t, res = x.get("Row type"), x.get("Item result")
         if t == "Item":
             if res not in ITEM: p.append(f"row {x.get('#')}: Item result {res!r} not allowed")
-            elif res not in ("Not accessible", "Not completed") and not str(x.get("Source URL") or "").strip("—- "):
+            elif res not in ("Not accessible", "Not completed") and not str(x.get("Source URL") or "").strip("—- ") \
+                    and not missing_without_source_ok(res, x, r):
                 p.append(f"row {x.get('#')}: {res} with no source URL")
         elif t == "Ranking Suggestion" and res not in RS:
             p.append(f"row {x.get('#')}: Ranking Suggestion result {res!r} not allowed")
