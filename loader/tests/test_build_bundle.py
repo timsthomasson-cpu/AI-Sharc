@@ -134,6 +134,26 @@ class BuildBundle(unittest.TestCase):
         self.assertEqual(res["rejected"], [])
         self.assertTrue(res["audits"][0]["audit"]["historical"])
 
+    def test_unread_missing_without_source_accepted(self):
+        # Spec v2.17: an unread Item is Missing with the "Not read" note and no source URL (Tim, 2026-12-03).
+        rws = rows(7, 27, 17)
+        rws[0].update({"Item result": "Missing", "Source URL": "",
+                       "Evidence note": "Not read (recorded as Missing, Spec v2.17): no readable website"})
+        res = self.build(run_block("2.15"), rws)
+        self.assertEqual(res["rejected"], [])
+
+    def test_no_website_missing_without_source_accepted(self):
+        rws = rows(7, 27, 17)
+        rws[0].update({"Item result": "Missing", "Source URL": "", "Evidence note": "Fee not published."})
+        res = self.build(run_block("2.15", no_readable_website=True, access_reason="NO-WEBSITE"), rws)
+        self.assertEqual(res["rejected"], [])
+
+    def test_read_missing_without_source_still_rejected(self):
+        rws = rows(7, 27, 17)
+        rws[0].update({"Item result": "Missing", "Source URL": "", "Evidence note": "Fee not published."})
+        res = self.build(run_block("2.15"), rws)
+        self.assertIn("Missing with no source URL", "; ".join(res["rejected"][0]["problems"]))
+
     def test_vocabulary_still_enforced(self):
         rws = rows(7, 27, 14)
         rws[0]["Item result"] = "Fail"
