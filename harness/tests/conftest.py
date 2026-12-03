@@ -32,3 +32,12 @@ def _no_live_google_or_playwright(monkeypatch):
     except ImportError:
         pass
     yield
+
+
+@pytest.fixture(autouse=True)
+def _logic_labels(monkeypatch, request):
+    """The rule tests check the Item logic, which still decides 'Not accessible'. Spec v2.17 (Tim,
+    2026-12-03) records such Items as Missing; that relabelling is switched off here and tested on its
+    own in test_v217_missing.py."""
+    if "v217" not in request.node.fspath.basename:
+        monkeypatch.setenv("AISHARC_NOT_ACCESSIBLE_AS_MISSING", "0")

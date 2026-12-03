@@ -516,8 +516,24 @@ def names_are_variants(a: Optional[str], b: Optional[str]) -> bool:
 # ---------------------------------------------------------------------------
 
 
+# Spec v2.17 §4.3 rule 2 (Tim, 2026-12-03): "always use Missing instead of Not accessible" until the
+# audits are shown to receive all the data accurately and repeatably. An Item the audit could not read
+# is recorded as Missing; its evidence note starts with NOT_READ_PREFIX so a true access gap can still
+# be told apart from a fact the firm does not publish (the 'Legitimate C/D?' check on the rankings sheet).
+# Points do not change: Missing and Not accessible both earn 0.
+# AISHARC_NOT_ACCESSIBLE_AS_MISSING=0 turns the relabelling off; the rule tests and the dummy/Airtron
+# validation set it, because they test the underlying Item logic, which still decides Not accessible.
+NOT_READ_PREFIX = "Not read (recorded as Missing, Spec v2.17): "
+
+
+def not_accessible_recorded_as_missing() -> bool:
+    return os.environ.get("AISHARC_NOT_ACCESSIBLE_AS_MISSING", "1") != "0"
+
+
 def _item(item_id: str, result: str, evidence: str, defs: Definitions,
           human_review: bool = False, review_reason: str = "") -> Row:
+    if result == NOT_ACCESSIBLE and not_accessible_recorded_as_missing():
+        result, evidence = MISSING, NOT_READ_PREFIX + evidence
     category, label = ITEM_CATALOG[item_id]
     available = ITEM_POINTS[item_id]
     earned = available if result in PASSED_ITEM_RESULTS else 0
