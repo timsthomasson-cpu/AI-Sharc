@@ -75,6 +75,45 @@ def area_terms(cur, town, zip_code):
     return [{"term": t, "term_type": k} for t, k in cur.fetchall()]
 
 
+SWEEP_COLS = ("sweep_id", "place_id", "name", "phone", "street", "city", "state", "zip", "categories",
+              "average_rating", "number_of_ratings", "number_of_local_ratings", "website",
+              "permanently_closed", "temporarily_closed", "read_at")
+
+
+def attach_meta_sweep(cur, reg):
+    """Attach each firm's record from the latest Meta place sweep (staging.meta_places, matched to the firm
+    by Meta place ID, then phone, then website). The places tool exists only inside Muse, so the server
+    reads Meta places from the sweep. A firm the sweep did not return gets meta_feed_sweep only: the sweep
+    is a sample of the area (search results are capped), so not being in it is not a finding."""
+    try:
+        cur.execute("select sweep_id from staging.meta_places order by read_at desc limit 1")
+    except Exception as exc:  # noqa: BLE001 — the table is optional (older databases)
+        cur.connection.rollback()
+        print("no Meta place sweep table (%s); Meta places are read only where the places tool exists" % exc)
+        return 0
+    row = cur.fetchone()
+    if not row:
+        return 0
+    sweep_id = row[0]
+    ids = [f["firm_id"] for f in reg["firms"]]
+    cur.execute("select matched_firm_id, %s from staging.meta_places where sweep_id = %%s and "
+                "matched_firm_id = any(%%s)" % ", ".join(SWEEP_COLS), (sweep_id, ids))
+    recs = {}
+    for r in cur.fetchall():
+        rec = dict(zip(SWEEP_COLS, r[1:]))
+        for k in ("average_rating",):
+            rec[k] = float(rec[k]) if rec[k] is not None else None
+        rec["read_at"] = rec["read_at"].isoformat() if rec["read_at"] is not None else None
+        rec["categories"] = list(rec["categories"] or [])
+        recs.setdefault(r[0], rec)
+    for f in reg["firms"]:
+        f["meta_feed_sweep"] = sweep_id
+        if f["firm_id"] in recs:
+            f["meta_place_record"] = recs[f["firm_id"]]
+    reg["query"]["meta_place_sweep"] = sweep_id
+    return len(recs)
+
+
 def _with_google_id(cur, ids):
     cur.execute("select firm_id from firms where firm_id = any(%s) and google_place_id is not null", (ids,))
     return {r[0] for r in cur.fetchall()}
@@ -114,6 +153,8 @@ def main():
             if r not in keep:
                 print("identity not confirmed, not audited: %s" % r[0])
         reg = build_registry(keep, ctx)
+        n_sweep = attach_meta_sweep(cur, reg)
+        print("%d of %d firms have a record in the latest Meta place sweep" % (n_sweep, len(reg["firms"])))
         reg["query"]["area_terms"] = area_terms(cur, ctx["town"], ctx["zip"])
         if not reg["query"]["area_terms"]:
             print("no area search terms for %s, TX %s (Spec v2.15 s.13): S14/S15 read the ZIP only, and the "

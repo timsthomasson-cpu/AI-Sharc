@@ -54,7 +54,7 @@ def _patch(monkeypatch, yelp=None, listing=True):
             "is_temporarily_closed": False, "links": {}, "website_link": None, "yelp_url": None}
     meta["text"] = ""
     meta["scan"] = run_audit.scan_text("")
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: meta if (listing and pid) else None)
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: meta if (listing and pid) else None)
     yelp = yelp or {"accessible": False, "platform_status": "absent",
                     "search": "web search: Example Heating & Air Yelp Coppell TX",
                     "reason": "no Yelp business page found"}

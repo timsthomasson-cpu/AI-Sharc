@@ -1171,9 +1171,60 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
     return out
 
 
-def fetch_listing(place_id: str | None, notes: list) -> dict | None:
-    """The Meta place record via the Places CLI, or None."""
+PLACES_CLI = "/opt/hatch/bin/places"
+
+
+def listing_from_sweep(rec: dict) -> dict:
+    """A Meta place record from the weekly Meta place sweep
+    (staging.meta_places, attached to the firm by firm_registry.py as
+    meta_place_record). The sweep is read inside Muse, where the places
+    tool exists, and loaded into the database; the server reads it from
+    there. The sweep keeps no description, hours or links other than the
+    website, so those stay empty."""
+    cats = list(rec.get("categories") or [])
+    website = rec.get("website")
+    listing = {
+        "place_id": rec.get("place_id"),
+        "name": rec.get("name"),
+        "address": {"street": rec.get("street"), "city": rec.get("city"),
+                    "state": rec.get("state"), "zip": rec.get("zip")},
+        "city": (rec.get("city") or "").strip(),
+        "phone": rec.get("phone"),
+        "rating": rec.get("average_rating"),
+        "rating_count": rec.get("number_of_ratings"),
+        "rating_local_count": rec.get("number_of_local_ratings"),
+        "categories": cats,
+        "description": "",
+        "opening_hours": [],
+        "is_permanently_closed": rec.get("permanently_closed"),
+        "is_temporarily_closed": rec.get("temporarily_closed"),
+        "links": {"website": website} if website else {},
+        "website_link": website,
+        "source": "Meta place sweep %s (read %s)" % (rec.get("sweep_id"),
+                                                     rec.get("read_at")),
+    }
+    listing["text"] = " ".join(cats).strip()
+    listing["scan"] = scan_text(listing["text"])
+    listing["yelp_url"] = None
+    return listing
+
+
+def fetch_listing(place_id: str | None, notes: list,
+                  sweep: dict | None = None) -> dict | None:
+    """The Meta place record, or None. Read live through the Places CLI
+    where it exists (inside Muse); otherwise (the Railway server) from the
+    latest Meta place sweep record the firm registry attached (sweep)."""
+    if not os.path.exists(PLACES_CLI):
+        if sweep:
+            return listing_from_sweep(sweep)
+        if place_id:
+            notes.append("Places record %s not readable: the places tool is "
+                         "not on this server and the latest Meta place sweep "
+                         "did not return this place." % place_id)
+        return None
     if not place_id:
+        if sweep:
+            return listing_from_sweep(sweep)
         return None
     res = F.places_details(place_id)
     if not res.get("accessible"):
@@ -1561,13 +1612,18 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     firm_id = firm["firm_id"]
     website_url = disc.get("website", firm.get("website"))
     place_id = disc.get("place_id", firm.get("meta_place_id"))
+    sweep = firm.get("meta_place_record")
+    if sweep and not place_id:
+        place_id = sweep.get("place_id")
     if disc:
         notes.append("Discovery: %s" % disc.get("source", ""))
         if disc.get("place_note"):
             notes.append("Discovery note: %s" % disc["place_note"])
 
     pages = None
-    listing = fetch_listing(place_id, notes)
+    listing = fetch_listing(place_id, notes, sweep)
+    if listing and listing.get("source"):
+        notes.append("Meta place read from the %s." % listing["source"])
     if listing:
         notes.append("Listing: Meta place %s — %s, %s, phone %s, rating %s"
                      % (place_id, listing["name"], listing["city"],
@@ -1921,7 +1977,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                                   listing["categories"]))
     elif place_id:
         g62 = {"status": "not_checked",
-               "reason": "Meta place %s could not be read" % place_id}
+               "reason": "Meta place %s could not be read%s" % (
+                   place_id, " (not returned by the latest Meta place sweep, "
+                   "%s)" % firm["meta_feed_sweep"]
+                   if firm.get("meta_feed_sweep") else "")}
     elif disc.get("meta_feed_checked") or firm.get("meta_feed_checked"):
         g62 = {"status": "absent",
                "search": "Meta place feed for the area (%s)"
@@ -2712,7 +2771,7 @@ def closure_check(firm: dict) -> dict | None:
     review queue (_CLOSURE_REVIEW, written to closed-firms.json)."""
     notes: list = []
     listing = fetch_listing(firm.get("meta_place_id") or firm.get("place_id"),
-                            notes)
+                            notes, firm.get("meta_place_record"))
     statuses = {}
     if listing:
         if listing.get("is_permanently_closed"):
