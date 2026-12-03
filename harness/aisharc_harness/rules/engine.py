@@ -929,7 +929,7 @@ def check_c31_licence(ev: Dict[str, Any], defs: Definitions) -> Row:
     C3.3); the plumbing certificate of insurance stays part of C3.1."""
     lic = ev.get("licence") or {}
     if not lic.get("published"):
-        return _item("C3.1", NOT_ACCESSIBLE,
+        return _item("C3.1", MISSING,
                      "No applicable state licence number published on the "
                      "website or listings.", defs)
     reg = lic.get("register") or {}
@@ -995,7 +995,7 @@ def check_c42_diagnostic_fee(ev: Dict[str, Any], defs: Definitions) -> Row:
         return _item("C4.2", MISSING,
                      "Diagnostic fee mentioned but no dollar figure given: %s"
                      % fee.get("text", ""), defs)
-    return _item("C4.2", NOT_ACCESSIBLE,
+    return _item("C4.2", MISSING,
                  "Diagnostic/service-call fee amount not published.", defs)
 
 
@@ -1010,7 +1010,7 @@ def check_c43_free_estimate_install(ev: Dict[str, Any], defs: Definitions) -> Ro
         return _item("C4.3", PASS,
                      "Free-estimate status for install stated: %s."
                      % st.get("text", ""), defs)
-    return _item("C4.3", NOT_ACCESSIBLE,
+    return _item("C4.3", MISSING,
                  "Free-estimate status for install not stated.", defs)
 
 
@@ -1025,7 +1025,7 @@ def check_c44_free_estimate_repair(ev: Dict[str, Any], defs: Definitions) -> Row
         return _item("C4.4", PASS,
                      "Free-estimate status for repair stated: %s."
                      % st.get("text", ""), defs)
-    return _item("C4.4", NOT_ACCESSIBLE,
+    return _item("C4.4", MISSING,
                  "Free-estimate status for repair not stated.", defs)
 
 
@@ -1093,7 +1093,7 @@ def check_c51_hours_readable(ev: Dict[str, Any], defs: Definitions) -> Row:
         return _item("C5.1", MISSING,
                      "Hours published but not day-by-day: %s."
                      % h.get("text", ""), defs)
-    return _item("C5.1", NOT_ACCESSIBLE,
+    return _item("C5.1", MISSING,
                  "Day-by-day hours not published.", defs)
 
 
@@ -1157,7 +1157,7 @@ def check_c62_founding_year(ev: Dict[str, Any], defs: Definitions) -> Row:
     (v2.13 pass rule kept)."""
     years = ev.get("founding_years") or {}
     if not years:
-        return _item("C6.2", NOT_ACCESSIBLE,
+        return _item("C6.2", MISSING,
                      "No founding year published on any readable source.", defs)
     distinct = set(years.values())
     if len(distinct) == 1:
