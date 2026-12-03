@@ -11,6 +11,7 @@ NAV = [
     ("how-it-works.html", "How it works"),
     ("pricing.html", "Pricing"),
     ("texas-hvac-contractor.html", "Markets"),
+    ("digest/index.html", "The Digest"),
     ("sample-cards.html", "Sample"),
     ("faq.html", "FAQ"),
     ("contact.html", "Contact"),
