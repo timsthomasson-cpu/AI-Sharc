@@ -13,20 +13,20 @@ def _listing(perm=False, temp=False):
 
 def test_closure_check(monkeypatch):
     firm = {"firm_id": "x", "name": "X", "meta_place_id": "1"}
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: _listing(perm=True))
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: _listing(perm=True))
     assert run_audit.closure_check(firm)["firm_status"] == "permanently closed"
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: _listing(temp=True))
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: _listing(temp=True))
     assert run_audit.closure_check(firm)["firm_status"] == "temporarily closed"
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: _listing())
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: _listing())
     assert run_audit.closure_check(firm) is None
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: None)
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: None)
     assert run_audit.closure_check(firm) is None  # unreadable listing never marks a firm closed
 
 
 def test_run_all_skips_closed_firms(monkeypatch, tmp_path):
     reg = tmp_path / "firms.json"
     reg.write_text(json.dumps({"firms": [{"firm_id": "shut", "name": "Shut AC", "meta_place_id": "9"}]}))
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: _listing(perm=True))
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: _listing(perm=True))
     monkeypatch.setattr(run_audit, "build_evidence", lambda *a: (_ for _ in ()).throw(AssertionError("audited")))
     out = run_audit.run_all(out_root_override=str(tmp_path / "out"), firms_file=str(reg), discovery_file=None)
     assert out["summaries"] == [] and out["closed"][0]["firm_status"] == "permanently closed"
@@ -40,7 +40,7 @@ def test_run_all_skips_commercial_only_firms(monkeypatch, tmp_path):
     reg = tmp_path / "firms.json"
     reg.write_text(json.dumps({"firms": [{"firm_id": "rooftops", "name": "Rooftop Units Co",
                                           "meta_place_id": "9", "service_type": "commercial"}]}))
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: (_ for _ in ()).throw(AssertionError("read")))
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: (_ for _ in ()).throw(AssertionError("read")))
     monkeypatch.setattr(run_audit, "build_evidence", lambda *a: (_ for _ in ()).throw(AssertionError("audited")))
     out = run_audit.run_all(out_root_override=str(tmp_path / "out"), firms_file=str(reg), discovery_file=None)
     assert out["summaries"] == [] and out["excluded"][0]["firm_id"] == "rooftops"

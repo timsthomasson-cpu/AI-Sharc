@@ -225,14 +225,14 @@ def test_search_with_zero_results_is_missing(monkeypatch):
 
 def test_google_closed_status(monkeypatch):
     firm = {"firm_id": "g", "name": "G AC", "meta_place_id": None, "google_place_id": PLACE_ID}
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: None)
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: None)
     _mock_places(monkeypatch, details=_place(status="CLOSED_PERMANENTLY"))
     st = run_audit.closure_check(firm)
     assert st["firm_status"] == "permanently closed" and PLACE_ID in st["source"]
     # Meta open, Google temporarily closed: sources disagree -> not closed, review queue.
     run_audit._GOOGLE_READS.clear()
     _mock_places(monkeypatch, details=_place(status="CLOSED_TEMPORARILY"))
-    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes: {
+    monkeypatch.setattr(run_audit, "fetch_listing", lambda pid, notes, sweep=None: {
         "is_permanently_closed": False, "is_temporarily_closed": False})
     assert run_audit.closure_check(dict(firm, meta_place_id="9")) is None
     assert run_audit._CLOSURE_REVIEW[-1]["firm_id"] == "g"

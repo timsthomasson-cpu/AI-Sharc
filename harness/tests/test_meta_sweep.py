@@ -1,0 +1,29 @@
+"""Meta places read from the weekly sweep when the places tool is not on the server (Tim, 2026-12-03)."""
+import run_audit
+
+REC = {"sweep_id": "meta-places__houston-77002__20261203T171117-0600", "place_id": "386820130935077",
+       "name": "Cool Care Heating and Air Conditioning", "phone": "+1 713-979-5132", "street": None,
+       "city": "Houston", "state": "TX", "zip": "77080",
+       "categories": ["Heating, Ventilating & Air Conditioning Service", "Contractor"],
+       "average_rating": 5.0, "number_of_ratings": 14, "number_of_local_ratings": 122,
+       "website": "https://www.coolcareac.com/", "permanently_closed": False, "temporarily_closed": False,
+       "read_at": "2026-12-03T17:15:34-06:00"}
+
+
+def test_sweep_used_without_places_tool(monkeypatch):
+    monkeypatch.setattr(run_audit, "PLACES_CLI", "/nonexistent/places")
+    notes = []
+    listing = run_audit.fetch_listing("386820130935077", notes, REC)
+    assert listing["place_id"] == "386820130935077"
+    assert listing["rating"] == 5.0 and listing["rating_count"] == 14
+    assert listing["phone"] == "+1 713-979-5132"
+    assert "Heating, Ventilating & Air Conditioning Service" in listing["categories"]
+    assert "sweep" in listing["source"]
+
+
+def test_not_in_sweep_is_not_read(monkeypatch):
+    monkeypatch.setattr(run_audit, "PLACES_CLI", "/nonexistent/places")
+    notes = []
+    assert run_audit.fetch_listing("123", notes, None) is None
+    assert "latest Meta place sweep" in notes[0]
+    assert run_audit.fetch_listing(None, [], None) is None
