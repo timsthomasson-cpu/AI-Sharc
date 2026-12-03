@@ -70,6 +70,7 @@ sys.path.insert(0, HERE)
 from aisharc_harness.evidence import fetchers as F
 from aisharc_harness.evidence import google_places as GP
 from aisharc_harness.evidence import google_yelp as GY
+from aisharc_harness.rules.engine import NOT_READ_PREFIX as _NOT_READ_PREFIX
 from aisharc_harness.rules.engine import (
     CATEGORY_ORDER, GOOGLE_NOT_STORED, ITEM_CATALOG, SUGGESTION_IDS, Definitions,
     SPEC_VERSION as ENGINE_SPEC_VERSION, load_audit_definitions,
@@ -2565,7 +2566,7 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         {"item_id": r.item_id, "label": r.label, "category": r.category,
          "evidence": r.evidence}
         for r in result.rows
-        if r.row_type == "Item" and r.result == "Not accessible"]
+        if r.row_type == "Item" and _not_read(r.result, r.evidence)]
     human_review = {
         "run": run_record,
         "needs_human": bool(result.human_review) or result.unverified,
@@ -2587,6 +2588,12 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
 # ---------------------------------------------------------------------------
 
 
+def _not_read(result: str, evidence: str) -> bool:
+    """True for an Item the audit could not read: 'Not accessible' before Spec v2.17, and from v2.17
+    a Missing whose note starts with the engine's NOT_READ_PREFIX."""
+    return result == "Not accessible" or (result == "Missing" and (evidence or "").startswith(_NOT_READ_PREFIX))
+
+
 def validate(defs: Definitions) -> bool:
     """Dummy + Airtron validation, through the runner's own scoring path.
 
@@ -2598,6 +2605,8 @@ def validate(defs: Definitions) -> bool:
     two test files are also run as subprocesses so their own assertions
     execute."""
     import subprocess
+    # The validation checks the Item logic, which decides Not accessible before the v2.17 relabelling.
+    os.environ["AISHARC_NOT_ACCESSIBLE_AS_MISSING"] = "0"
     ok = True
     for test_file in ("tests/test_dummy_scoring.py",
                       "tests/test_airtron_validation.py"):
@@ -2828,7 +2837,7 @@ def run_all(firm_ids: list | None = None, resume: bool = False,
                  result.high_issues,
                  result.passed_items, len(result.human_review),
                  sum(1 for r in result.rows
-                     if r.row_type == "Item" and r.result == "Not accessible")))
+                     if r.row_type == "Item" and _not_read(r.result, r.evidence))))
         F.polite_sleep()
 
     # Eligible ranking (Spec v2.14 s.8): every graded firm (A-D, including
@@ -3030,7 +3039,7 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
                if any(r.get("item_id") == "C2.2" and r["result"] == "Pass"
                       for r in s["rows"] if r["row_type"] == "Item")]
     c13_na = [s for s in summaries
-              if any(r["item_id"] == "C1.3" and r["result"] == "Not accessible"
+              if any(r["item_id"] == "C1.3" and _not_read(r["result"], r.get("evidence", ""))
                      for r in s["rows"] if r["row_type"] == "Item")]
     lines.append("- **Yelp listing read for %d of %d firms** (browser page-text "
                  "service, or a Playwright rendered read where it is "
@@ -3172,7 +3181,7 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
     for s in order:
         flagged = [r for r in s["rows"] if r["human_review"]]
         na = [r for r in s["rows"]
-              if r["row_type"] == "Item" and r["result"] == "Not accessible"]
+              if r["row_type"] == "Item" and _not_read(r["result"], r.get("evidence", ""))]
         lines.append("### %s — %s, %d/100, %d High"
                      % (s["firm"], s["grade"] or "(unverified)", s["total_points"],
                         s["high_issues"]))
