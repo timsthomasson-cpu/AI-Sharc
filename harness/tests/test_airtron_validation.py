@@ -10,7 +10,7 @@ logic.
 What this test proves, and what it does NOT prove:
 - PROVES: the engine reproduces the sample's evidence-backed results
   exactly (the only Items with real evidence notes, not derivations):
-  C1.1 Missing, C4.2 Not accessible (scored Items); C3.2 Not checked
+  C1.1 Missing, C4.2 Missing (scored Items); C3.2 Not checked
   (the Section 4 Ranking Suggestion). The sample's C4.1 note 'Warranty
   parts/labour split not published' is, under v2.14, the evidence for
   C4.6 warranty: parts and labour years stated — Missing (C4.1 is
@@ -53,7 +53,8 @@ EVIDENCE_BACKED_ITEMS = {
     "C1.1": ("Missing",
              "Headline rating is an own-site claim, not independently "
              "corroborated in this pass."),
-    "C4.2": ("Not accessible",
+    # Tim, 2026-12-02 (Spec s.4.3 rule 2): the page was read and holds no fee, so Missing, not Not accessible.
+    "C4.2": ("Missing",
              "Diagnostic/service-call fee amount not published."),
     "C4.6": ("Missing",
              "Warranty parts/labour split not published (the sample's "
