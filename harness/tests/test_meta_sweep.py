@@ -27,3 +27,11 @@ def test_not_in_sweep_is_not_read(monkeypatch):
     assert run_audit.fetch_listing("123", notes, None) is None
     assert "latest Meta place sweep" in notes[0]
     assert run_audit.fetch_listing(None, [], None) is None
+
+
+def test_bad_href_does_not_raise():
+    # 4 Dec: "//[request-service-menu-url]" on a firm's site stopped a batch.
+    assert run_audit._safe_urljoin("https://example.com/", "//[request-service-menu-url]") == ""
+    assert run_audit._safe_urljoin("https://example.com/", "/services") == "https://example.com/services"
+    html = '<a href="//[request-service-menu-url]">AC repair service</a>'
+    run_audit.find_service_page(html, "https://example.com/")

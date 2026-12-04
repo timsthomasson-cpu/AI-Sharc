@@ -146,6 +146,17 @@ _CUR_ZIP = ZIP
 AREA_TERMS: list = []
 
 
+def _safe_urljoin(base: str, href: str) -> str:
+    """urljoin that returns "" for a link Python cannot parse (for example
+    "//[request-service-menu-url]", a template placeholder left on a firm's
+    site, which raised ValueError and stopped a whole batch on 4 Dec). The
+    empty result has no host, so callers skip it as an off-site link."""
+    try:
+        return urllib.parse.urljoin(base, href)
+    except ValueError:
+        return ""
+
+
 def area_terms(*types: str) -> list:
     """The town's area search terms of the given types (all when none)."""
     return [t["term"] for t in AREA_TERMS
@@ -189,7 +200,7 @@ def find_area_pages(home_html: str, home_url: str, notes: list,
         for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>',
                              html or "", re.I | re.S):
             href, label = m.group(1).strip(), re.sub(r"<[^>]+>", " ", m.group(2))
-            cand = urllib.parse.urljoin(base, href)
+            cand = _safe_urljoin(base, href)
             if urllib.parse.urlparse(cand).netloc != host:
                 continue
             key = (cand.lower() + " " + _slug(label))
@@ -506,7 +517,7 @@ def find_service_page(home_html: str, home_url: str) -> str | None:
         href = href.strip()
         if not href or href.startswith(("#", "mailto:", "tel:", "javascript:")):
             continue
-        abs_url = urllib.parse.urljoin(home_url, href)
+        abs_url = _safe_urljoin(home_url, href)
         if urllib.parse.urlparse(abs_url).netloc != \
                 urllib.parse.urlparse(home_url).netloc:
             continue
@@ -1039,7 +1050,7 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
     if home_html:
         for href in re.findall(r'href=["\']([^"\']+)["\']', home_html, re.I):
             if "warranty" in href.lower():
-                cand = urllib.parse.urljoin(home_url, href.strip())
+                cand = _safe_urljoin(home_url, href.strip())
                 if urllib.parse.urlparse(cand).netloc == \
                         urllib.parse.urlparse(home_url).netloc:
                     warranty_url = cand
@@ -1062,7 +1073,7 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
     if home_html:
         for href in re.findall(r'href=["\']([^"\']+)["\']', home_html, re.I):
             if "contact" in href.lower():
-                cand = urllib.parse.urljoin(home_url, href.strip())
+                cand = _safe_urljoin(home_url, href.strip())
                 if urllib.parse.urlparse(cand).netloc == \
                         urllib.parse.urlparse(home_url).netloc:
                     contact_url = cand
@@ -1091,7 +1102,7 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
             return None, ""
         for href in re.findall(r'href=["\']([^"\']+)["\']', home_html, re.I):
             if any(k in href.lower() for k in keywords):
-                cand = urllib.parse.urljoin(home_url, href.strip())
+                cand = _safe_urljoin(home_url, href.strip())
                 if urllib.parse.urlparse(cand).netloc == \
                         urllib.parse.urlparse(home_url).netloc:
                     return cand, href
@@ -2876,15 +2887,22 @@ def run_all(firm_ids: list | None = None, resume: bool = False,
                 pass
         print("== %s (%s) ==" % (firm["name"], fid))
         disc = discovery.get(fid, {})
-        evidence, source_map, notes, pages, listing, gy = build_evidence(
-            firm, disc, RUN_DATE)
-        delivery = check_delivery(pages, firm, RUN_DATE)
-        result = score_audit(firm["name"], QUERY, TOWN_ZIP, RUN_DATE,
-                             evidence, defs, spec_version=SPEC_VERSION)
-        out_dir = os.path.join(out_root, fid)
-        summary = write_firm_outputs(out_dir, firm, disc, result,
-                                     source_map, notes, defs, pages, listing,
-                                     gy, out_root, delivery)
+        try:
+            evidence, source_map, notes, pages, listing, gy = build_evidence(
+                firm, disc, RUN_DATE)
+            delivery = check_delivery(pages, firm, RUN_DATE)
+            result = score_audit(firm["name"], QUERY, TOWN_ZIP, RUN_DATE,
+                                 evidence, defs, spec_version=SPEC_VERSION)
+            out_dir = os.path.join(out_root, fid)
+            summary = write_firm_outputs(out_dir, firm, disc, result,
+                                         source_map, notes, defs, pages,
+                                         listing, gy, out_root, delivery)
+        except Exception as exc:  # noqa: BLE001 — one firm must not stop the batch
+            import traceback
+            traceback.print_exc()
+            print("  AUDIT FAILED for %s: %s: %s (no audit written; the rest of "
+                  "the batch continues)" % (fid, type(exc).__name__, exc))
+            continue
         summary["firm_id"] = fid
         summary["town"] = firm.get("town") or TOWN
         summary["group_2026"] = firm.get("group_2026")
