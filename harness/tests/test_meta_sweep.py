@@ -35,3 +35,12 @@ def test_bad_href_does_not_raise():
     assert run_audit._safe_urljoin("https://example.com/", "/services") == "https://example.com/services"
     html = '<a href="//[request-service-menu-url]">AC repair service</a>'
     run_audit.find_service_page(html, "https://example.com/")
+
+
+def test_website_without_scheme_gets_https():
+    # 4 Dec: 76 firm records had no scheme; those firms were not read (Tim: add https:// in the audit).
+    assert run_audit.with_scheme("schaffermech.com") == "https://schaffermech.com"
+    assert run_audit.with_scheme(" www.example.com/ ") == "https://www.example.com/"
+    assert run_audit.with_scheme("http://example.com") == "http://example.com"
+    assert run_audit.with_scheme("HTTPS://example.com") == "HTTPS://example.com"
+    assert run_audit.with_scheme(None) is None

@@ -146,6 +146,19 @@ _CUR_ZIP = ZIP
 AREA_TERMS: list = []
 
 
+def with_scheme(url):
+    """A website saved without a scheme ("schaffermech.com") gets
+    "https://" in front, so the fetcher can open it (Tim, 2026-12-04: 76
+    firm records had none, and those firms came out unverified with
+    nothing read). Anything else is returned unchanged."""
+    if not isinstance(url, str):
+        return url
+    u = url.strip()
+    if u and not re.match(r"^[a-z][a-z0-9+.-]*://", u, re.I):
+        u = "https://" + u.lstrip("/")
+    return u
+
+
 def _safe_urljoin(base: str, href: str) -> str:
     """urljoin that returns "" for a link Python cannot parse (for example
     "//[request-service-menu-url]", a template placeholder left on a firm's
@@ -1621,7 +1634,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                      firm.get("town_zip") or ZIP)
     notes = []
     firm_id = firm["firm_id"]
-    website_url = disc.get("website", firm.get("website"))
+    website_url = with_scheme(disc.get("website", firm.get("website")))
     place_id = disc.get("place_id", firm.get("meta_place_id"))
     sweep = firm.get("meta_place_record")
     if sweep and not place_id:
@@ -2849,6 +2862,8 @@ def run_all(firm_ids: list | None = None, resume: bool = False,
     excluded = []
     for firm in firms:
         fid = firm["firm_id"]
+        if firm.get("website"):
+            firm["website"] = with_scheme(firm["website"])
         if (firm.get("service_type") or "not_set") == "commercial":
             # Spec v2.14 s.13: a commercial-only firm is left out of
             # residential queries, audits and rankings (the three standard
