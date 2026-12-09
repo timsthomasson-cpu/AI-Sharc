@@ -116,23 +116,97 @@ def _classify_fetch_error(exc: BaseException) -> Optional[str]:
     return None
 
 
+def _domain_resolves(url: str) -> Optional[bool]:
+    """True / False when the URL's host does / does not resolve in DNS;
+    None when that cannot be told (no host, or a lookup error that is not a
+    'name not found')."""
+    import socket
+    host = urllib.parse.urlsplit(url).hostname
+    if not host:
+        return None
+    try:
+        socket.getaddrinfo(host, None)
+        return True
+    except socket.gaierror as exc:
+        if exc.errno in (getattr(socket, "EAI_NONAME", -2), getattr(socket, "EAI_NODATA", -5), 11001):
+            return False
+        return None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _second_network(url: str, failure: str) -> Optional[Evidence]:
+    """The second-network read (Tim's computer, second_network.py) of a URL
+    the audit server could not read, as Evidence; None when there is none.
+    failure is what the audit server saw ('no-answer' or 'blocked')."""
+    from . import second_network as SN
+    r = SN.lookup(url)
+    if not r:
+        return None
+    if r.get("html") and (r.get("http_status") or 200) < 400:
+        return Evidence("website-pc-playwright", r.get("final_url") or url, r.get("date") or today(),
+                        exact=r["html"], accessible=True)
+    code = (r.get("error_code") or "").upper()
+    seen = "no answer from the audit server" if failure == "no-answer" else "the audit server was blocked"
+    if code in ("DEAD", "TIMEOUT", "REFUSED", "NO-ANSWER"):
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[DEAD] the server does not answer: %s, and no answer from a second "
+                        "network (Tim's computer, read %s: %s)" % (seen, r.get("date"), r.get("error_text") or code))
+    if code == "NXDOMAIN":
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[DEAD] the domain does not resolve (second network, read %s)" % r.get("date"))
+    if code == "CERT-INVALID":
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[CERT-INVALID] %s; second network (read %s): %s"
+                        % (seen, r.get("date"), r.get("error_text") or "certificate invalid"))
+    if code == "BLOCKED":
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[BLOCKED] %s, and the second network was blocked too (read %s); "
+                        "not worked around" % (seen, r.get("date")))
+    return None
+
+
+def _no_answer(url: str, detail: str) -> Evidence:
+    """The audit server got no answer (timeout or connection failure).
+    DEAD only when the domain does not resolve; a domain that resolves but
+    does not answer is checked from a second network before it is called
+    DEAD (2026-12-09: 5 of 16 such sites loaded on Tim's computer)."""
+    if _domain_resolves(url) is False:
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[DEAD] the domain does not resolve (%s)" % detail)
+    second = _second_network(url, "no-answer")
+    if second is not None:
+        return second
+    return Evidence("website-html", url, today(), accessible=False,
+                    reason="[NO-RESPONSE] no answer from the audit server (%s) although the domain "
+                    "resolves; needs a read from a second network before it can be called DEAD" % detail)
+
+
 def fetch_url(url: str, timeout: int = TIMEOUT_S) -> Evidence:
     """GET a URL with a browser user-agent. Returns the body as the exact
     wording, or Not accessible with the reason (status, timeout, block).
     When the failure maps to an Inability to Access Website Reason code
-    (Spec s.4.1.1), the reason is prefixed with that code in brackets."""
+    (Spec s.4.1.1), the reason is prefixed with that code in brackets.
+    A timeout or connection failure is DEAD only when the domain does not
+    resolve; otherwise a second-network read decides (NO-RESPONSE until
+    one exists). A blocked read (401/403/429) uses a second-network read of
+    the page when there is one."""
     try:
         resp = requests.get(url, headers={"User-Agent": USER_AGENT},
                             timeout=timeout, allow_redirects=True)
     except requests.exceptions.Timeout:
-        return Evidence("website-html", url, today(), accessible=False,
-                        reason="[DEAD] request timed out after %ds" % timeout)
+        return _no_answer(url, "request timed out after %ds" % timeout)
     except requests.exceptions.RequestException as exc:
         code = _classify_fetch_error(exc)
+        if code == "DEAD":
+            return _no_answer(url, "request failed: %s" % str(exc).splitlines()[0][:200])
         prefix = "[%s] " % code if code else ""
         return Evidence("website-html", url, today(), accessible=False,
                         reason="%srequest failed: %s" % (prefix, exc))
     if resp.status_code in (401, 403, 429):
+        second = _second_network(url, "blocked")
+        if second is not None and second.accessible:
+            return second
         return Evidence("website-html", url, today(), accessible=False,
                         reason="[BLOCKED] HTTP %d (blocked / rate-limited); "
                         "not worked around" % resp.status_code)

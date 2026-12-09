@@ -2401,6 +2401,23 @@ def _street_in_text(address: str, text: str) -> bool:
                           text, re.I))
 
 
+_PARKED_TEXT = re.compile(
+    r"this domain (?:name )?(?:is|may be) for sale|buy this domain|domain (?:is )?parked|"
+    r"parked (?:free|domain|by)|is available for purchase|make an offer on this domain|"
+    r"related searches|sedo domain parking|hugedomains|dan\.com|afternic", re.I)
+
+
+def is_parked_page(text: str, final_url: str) -> bool:
+    """A parking / domain-for-sale page: a short page with a parking phrase,
+    or a parking path ('/lander') on a short page. A full firm website that
+    happens to mention one phrase is not parked."""
+    path = urllib.parse.urlsplit(final_url or "").path.lower()
+    short = len(text or "") < 1500
+    if not short:
+        return False
+    return bool(_PARKED_TEXT.search(text or "")) or path.rstrip("/").endswith("/lander")
+
+
 def _website_access_evidence(pages, website_url) -> dict:
     """The website-access fields for engine.website_access (Spec s.4.1.1)."""
     if not website_url:
@@ -2421,6 +2438,11 @@ def _website_access_evidence(pages, website_url) -> dict:
                            and not home.get("rendered_not_attempted"))
     readable = bool((pages or {}).get("home_text"))
     reason = code(initial)
+    if not reason and is_parked_page((pages or {}).get("home_text") or "",
+                                     getattr(initial, "source_url", "") or ""):
+        # A parking / domain-for-sale page (Spec s.4.1.1 PARKED, recorded
+        # from the page read; auto-detected from 2026-12-09).
+        reason = "PARKED"
     if (not reason and initial is not None and initial.accessible
             and not readable and rendered_failed):
         # The initial HTML came back with no body text and the rendered
