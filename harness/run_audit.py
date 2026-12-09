@@ -2592,6 +2592,10 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
     yapi = (gy or {}).get("yelp") or {}
     if yapi.get("yelp_api") and yapi.get("accessible"):
         own = set((pages or {}).get(k) for k in ("website_url", "home_url") if (pages or {}).get(k))
+        # The firm's own name and phone are the firm's data, not Yelp's: a Yelp
+        # value inside them is left as it is (2026-12-09: "website: Round
+        # Services LLC" was cut to "[Yelp value not stored] LLC").
+        own.update(v for v in (firm.get("name"), firm.get("phone_recorded")) if v)
         for r in list(result.rows) + list(result.human_review):
             r.evidence = sanitise_yelp(r.evidence, yapi, keep=own)
         notes = [sanitise_yelp(n, yapi, keep=own) for n in notes]

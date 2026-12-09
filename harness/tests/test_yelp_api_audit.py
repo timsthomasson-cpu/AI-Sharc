@@ -63,3 +63,11 @@ def test_pilot_gate(monkeypatch):
     assert not railway_start.is_pilot("hvac-dallas-75201-t1")
     monkeypatch.setenv("PILOT_QUERY_PREFIXES", "hvac-dallas-75201")
     assert railway_start.is_pilot("hvac-dallas-75201-t1")
+
+
+def test_sanitise_yelp_keeps_firm_name():
+    import run_audit
+    y = {"name": "Round Services", "phone": "+15125550100", "categories": []}
+    out = run_audit.sanitise_yelp("website: Round Services LLC; yelp: Round Services", y,
+                                  keep={"Round Services LLC"})
+    assert out == "website: Round Services LLC; yelp: [Yelp value not stored]"
