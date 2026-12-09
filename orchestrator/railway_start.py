@@ -20,6 +20,9 @@ With RUN_TASK=outlier_followups, it asks the outlier questions (Prompt v1, Obser
 latest OpenAI API and Meta Model API runs and stores each reply as the run's next turn in staging.api_returns
 (orchestrator/outlier_followups.py; AGENTS and DRY_RUN=1 supported).
 
+With RUN_TASK=yelp_trial, it looks up a few Houston firms through the Yelp Places API and prints
+the outcomes (orchestrator/yelp_trial.py; RUN_TRIAL_LIMIT, default 3; nothing is written to the database).
+
 With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query (RUN_FIRM_IDS, comma separated,
 limits it to those firms):
 firm_registry -> run_query -> load_results audits. Output goes to RUNS_DIR (default /data/runs,
@@ -34,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
-SETTINGS = ["DATABASE_URL", "BRAVE_SEARCH_API_KEY", "GOOGLE_PLACES_API_KEY", "META_MODEL_API_KEY", "CENSUS_API_KEY", "OPENAI_API_KEY"]
+SETTINGS = ["DATABASE_URL", "BRAVE_SEARCH_API_KEY", "GOOGLE_PLACES_API_KEY", "META_MODEL_API_KEY", "CENSUS_API_KEY", "OPENAI_API_KEY", "YELP_API_KEY"]
 
 
 def check(label, fn):
@@ -160,6 +163,9 @@ if __name__ == "__main__":
     if task == "outlier_followups":
         import outlier_followups
         sys.exit(outlier_followups.main())
+    if task == "yelp_trial":
+        import yelp_trial
+        sys.exit(yelp_trial.main())
     if task == "reader_trial":
         import reader_trial
         sys.exit(reader_trial.main())
