@@ -118,6 +118,10 @@ PAGE_READ_REASONS = frozenset({"PARKED", "SUSPENDED", "WRONG-CONTENT"})
 RENDER_DECIDED_REASONS = frozenset({"BLOCKED", "JS-ONLY"})
 # AI Sharc side: the audit is unverified (no grade, not ranked).
 AI_SHARC_SIDE_REASONS = frozenset({"APPROVAL-EXPIRED", "PROXY-REFUSED"})
+# Unclear, decided by a second network (2026-12-09): the audit server got
+# no answer although the domain resolves. Unverified (no grade, re-check)
+# until a read from a second network (Tim's computer) decides.
+SECOND_NETWORK_REASONS = frozenset({"NO-RESPONSE"})
 NO_READABLE_WEBSITE_REASONS = FIRM_SIDE_REASONS | RENDER_DECIDED_REASONS
 FLAG_NO_READABLE_WEBSITE = "No readable website"
 FLAG_IDENTITY_NOT_CONFIRMED = "Identity not confirmed"
@@ -1713,7 +1717,7 @@ def website_access(website: Dict[str, Any]) -> tuple:
     both_failed = bool(website.get("unreadable")) or (
         not website.get("readable", True) and bool(website.get("rendered_failed")))
     if both_failed:
-        if reason in AI_SHARC_SIDE_REASONS:
+        if reason in AI_SHARC_SIDE_REASONS or reason in SECOND_NETWORK_REASONS:
             return "unverified", reason
         if reason in FIRM_SIDE_REASONS:
             return "no_readable_website", reason
@@ -1851,6 +1855,8 @@ _ACCESS_REASON_TEXT = {
     "WRONG-CONTENT": "the URL returns content for a different business",
     "BLOCKED": "the site refuses the audit's reads and the rendered read also failed",
     "JS-ONLY": "the page needs JavaScript and the rendered read also failed",
+    "NO-RESPONSE": "the audit server got no answer although the domain resolves; "
+                   "a read from a second network decides",
 }
 
 
