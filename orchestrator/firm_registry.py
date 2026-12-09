@@ -123,6 +123,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--query-id", required=True)
     ap.add_argument("--firm-ids", default="", help="comma-separated firm_ids; default: every firm the query's runs named")
+    ap.add_argument("--scope", default="named", choices=("named", "all_audited"),
+                    help="named (default): firms the query's runs named; all_audited: also every firm already "
+                         "audited under any task of the same trade, town and ZIP (Tim, 2026-12-09: all pilot "
+                         "firms, so ranked and unranked firms can be compared)")
+    ap.add_argument("--batch", default="", help="k/n: only the k-th of n equal slices of the firm list, by firm_id")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     if parse_query_id(args.query_id)[3] > 3:
@@ -146,6 +151,22 @@ def main():
                         "join agent_runs r on r.run_id = m.run_id where r.query_id = any(%%s) order by f.firm_id" % cols,
                         (qids,))
         rows = cur.fetchall()
+        if args.scope == "all_audited" and not args.firm_ids:
+            prefix = args.query_id[:-1]  # <trade>-<town>-<zip>-t
+            cur.execute("select distinct %s from firms f join audits a on a.firm_id = f.firm_id "
+                        "where a.query_id like %%s order by f.firm_id" % cols, (prefix + "%",))
+            have = {r[0] for r in rows}
+            extra = [r for r in cur.fetchall() if r[0] not in have]
+            rows = sorted(rows + extra, key=lambda r: r[0])
+            print("scope all_audited: %d named by the query's runs + %d more already audited under %s*"
+                  % (len(have), len(extra), prefix))
+        if args.batch:
+            k, n = (int(x) for x in args.batch.split("/"))
+            if not 1 <= k <= n:
+                raise SystemExit("--batch %s: k must be between 1 and n" % args.batch)
+            size = -(-len(rows) // n)
+            rows = rows[(k - 1) * size:k * size]
+            print("batch %d of %d: %d firms" % (k, n, len(rows)))
         # Tim, 2026-11-29: a firm with no website, phone, Google place ID or Meta place ID cannot be
         # identified, so it is not audited ("identity not confirmed"); the firm lookup tries to find it first.
         keep = [r for r in rows if any((r[2], r[3], r[4])) or r[0] in _with_google_id(cur, [x[0] for x in rows])]
