@@ -23,7 +23,8 @@ latest OpenAI API and Meta Model API runs and stores each reply as the run's nex
 With RUN_TASK=yelp_trial, it looks up a few Houston firms through the Yelp Places API and prints
 the outcomes (orchestrator/yelp_trial.py; RUN_TRIAL_LIMIT, default 3; nothing is written to the database).
 
-With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query (RUN_FIRM_IDS, comma separated,
+With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query, only when the query is a pilot
+query (PILOT_QUERY_PREFIXES, default hvac-houston-77002), with Yelp read through the Yelp Places API (RUN_FIRM_IDS, comma separated,
 limits it to those firms):
 firm_registry -> run_query -> load_results audits. Output goes to RUNS_DIR (default /data/runs,
 a Railway volume if one is mounted; otherwise /tmp/runs, which is lost when the job ends).
@@ -130,7 +131,24 @@ def self_check():
     return 0 if all(results) else 1
 
 
+# Pilot query IDs (prefixes) whose audits use the Yelp Places API (Tim, 2026-12-09: audits run only
+# for pilot firms, to limit Yelp usage). PILOT_QUERY_PREFIXES overrides the default, comma separated.
+DEFAULT_PILOT_PREFIXES = "hvac-houston-77002"
+
+
+def is_pilot(query_id):
+    prefixes = [p.strip() for p in (os.environ.get("PILOT_QUERY_PREFIXES") or DEFAULT_PILOT_PREFIXES).split(",")
+                if p.strip()]
+    return any(query_id.startswith(p) for p in prefixes)
+
+
 def run(query_id):
+    if not is_pilot(query_id):
+        print("%s is not a pilot query (PILOT_QUERY_PREFIXES); audits run only for pilot firms" % query_id)
+        return 2
+    os.environ["YELP_API_ENABLED"] = "1"
+    print("pilot query %s: Yelp read through the Yelp Places API%s"
+          % (query_id, "" if os.environ.get("YELP_API_KEY") else " (YELP_API_KEY not set: web-search route)"))
     runs = os.environ.get("RUNS_DIR") or ("/data/runs" if os.path.isdir("/data") else "/tmp/runs")
     out_dir = os.path.join(runs, "%s-%s" % (datetime.now().strftime("%Y-%m-%d"), query_id))
     os.makedirs(out_dir, exist_ok=True)

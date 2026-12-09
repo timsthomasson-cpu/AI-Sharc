@@ -236,8 +236,15 @@ REDACTED_PLATFORMS = ("google",)
 GOOGLE_NOT_STORED = "Google's figures and wording are not stored (Spec v2.14 s.4)"
 
 
+YELP_NOT_STORED = "Yelp's figures are not stored (Yelp API terms)"
+
+
 def _redacted(platform: str, v: Optional[Dict[str, Any]] = None) -> bool:
     return platform in REDACTED_PLATFORMS or bool((v or {}).get("redacted"))
+
+
+def _not_stored(platform: str) -> str:
+    return YELP_NOT_STORED if platform == "yelp" else GOOGLE_NOT_STORED
 
 # The sixteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
 SUGGESTION_CODES: Dict[str, str] = {
@@ -676,7 +683,7 @@ def check_g63_yelp(ev, defs):
 def _platform_desc(src: str, v: Dict[str, Any]) -> str:
     if _redacted(src, v):
         return "%s: rating and review count read through the Places API (%s; %s)" % (
-            src, v.get("url") or "no link recorded", GOOGLE_NOT_STORED)
+            src, v.get("url") or "no link recorded", _not_stored(src))
     return "%s: %s on %s" % (src, v.get("rating"), v.get("count"))
 
 
@@ -684,7 +691,7 @@ def _count_desc(src: str, v: Dict[str, Any]) -> str:
     if _redacted(src, v):
         return "%s: %s %d reviews (%s)" % (
             src, "at least" if (v.get("count") or 0) >= REVIEW_VOLUME_THRESHOLD
-            else "fewer than", REVIEW_VOLUME_THRESHOLD, GOOGLE_NOT_STORED)
+            else "fewer than", REVIEW_VOLUME_THRESHOLD, _not_stored(src))
     return "%s: %s reviews" % (src, v.get("count"))
 
 
@@ -770,7 +777,7 @@ def check_c12_rating_figures(ev: Dict[str, Any], defs: Definitions) -> Row:
             if wr != pr:
                 shows = ("a different rating (read through the Places API, "
                          "%s; %s)" % (v.get("url") or "no link recorded",
-                                      GOOGLE_NOT_STORED)
+                                      _not_stored(src))
                          if _redacted(src, v) else
                          "%s on %s reviews" % (pr, v.get("count")))
                 return _item("C1.2", MISSING,

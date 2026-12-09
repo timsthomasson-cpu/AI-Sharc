@@ -1678,7 +1678,14 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                     pages["home_url"] if pages else "", run_date,
                     town=TOWN)
     yelp = gy["yelp"]
-    if yelp.get("accessible"):
+    if yelp.get("accessible") and yelp.get("yelp_api"):
+        # Yelp Places API read: only the business ID and link are written
+        # (Tim, 2026-12-09); the figures stay in memory for the Items.
+        notes.append("Yelp: %s — Yelp business ID %s, found by %s; Yelp's "
+                     "figures are not stored (Yelp API terms)"
+                     % (yelp["url"], yelp.get("yelp_business_id"),
+                        yelp.get("found_by", "")))
+    elif yelp.get("accessible"):
         notes.append("Yelp: %s — %s, %s, phone %s, rating %s on %s reviews "
                      "(%s); install=%s repair=%s; categories: %s"
                      % (yelp["url"], yelp["name"], yelp["address"],
@@ -2050,7 +2057,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         rating_platforms["yelp"] = {
             "rating": yelp["rating"], "count": yelp["count"],
             "accessible": True, "identity_match": _identity_match(g63),
-            "url": yelp.get("url")}
+            "url": yelp.get("url"), "redacted": bool(yelp.get("yelp_api"))}
     if google.found:
         rating_platforms["google"] = {
             "rating": gf.get("rating"), "count": gf.get("count") or 0,
@@ -2580,6 +2587,14 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
             r.evidence = GP.sanitise(r.evidence, google, keep=own)
         notes = [GP.sanitise(n, google, keep=own) for n in notes]
     google_stored = google.stored() if google is not None else None
+    # Yelp Places API read (Tim, 2026-12-09): Yelp's name, phone and
+    # categories are kept out of every written text, as Google's are.
+    yapi = (gy or {}).get("yelp") or {}
+    if yapi.get("yelp_api") and yapi.get("accessible"):
+        own = set((pages or {}).get(k) for k in ("website_url", "home_url") if (pages or {}).get(k))
+        for r in list(result.rows) + list(result.human_review):
+            r.evidence = sanitise_yelp(r.evidence, yapi, keep=own)
+        notes = [sanitise_yelp(n, yapi, keep=own) for n in notes]
     run_record = {
         "run_id": RUN_ID,
         "firm_id": firm["firm_id"],
@@ -2632,10 +2647,18 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
     summary["notes"] = notes
     if gy is not None:
         summary["google_yelp"] = {
-            "yelp": {"accessible": bool(gy["yelp"].get("accessible")),
-                     "url": gy["yelp"].get("url"),
-                     "rating": gy["yelp"].get("rating"),
-                     "count": gy["yelp"].get("count")},
+            "yelp": ({"accessible": bool(gy["yelp"].get("accessible")),
+                      "url": gy["yelp"].get("url"),
+                      "yelp_business_id": gy["yelp"].get("yelp_business_id"),
+                      "found_by": gy["yelp"].get("found_by"),
+                      "platform_status": gy["yelp"].get("platform_status"),
+                      "checked_at": gy["yelp"].get("checked_at"),
+                      "method": "yelp-api"}
+                     if gy["yelp"].get("yelp_api") else
+                     {"accessible": bool(gy["yelp"].get("accessible")),
+                      "url": gy["yelp"].get("url"),
+                      "rating": gy["yelp"].get("rating"),
+                      "count": gy["yelp"].get("count")}),
             "google": google_stored or {"status": "not_checked"},
             "reviews": {"source": gy["reviews"].get("source"),
                         "accessible": bool(gy["reviews"].get("accessible")),
@@ -2758,6 +2781,26 @@ def validate(defs: Definitions) -> bool:
 # Google reads per firm_id for this process: the closed-status check reads
 # Google first and the audit reuses that read (one Places call per firm).
 # In memory only — Google's figures never leave this process (Spec s.4).
+def sanitise_yelp(text, yelp, keep=()):
+    """Remove Yelp API values (name, phone, categories) from a text before it
+    is written. Texts in `keep` (the firm's own page URLs) are left alone."""
+    if not text or not yelp:
+        return text
+    out = text
+    held = {}
+    for i, k in enumerate(sorted({k for k in keep if k}, key=len, reverse=True)):
+        if k in out:
+            token = "\x00KEEP%d\x00" % i
+            held[token] = k
+            out = out.replace(k, token)
+    vals = [yelp.get("name"), yelp.get("phone")] + list(yelp.get("categories") or [])
+    for val in sorted((str(v) for v in vals if v and len(str(v)) >= 4), key=len, reverse=True):
+        out = out.replace(val, "[Yelp value not stored]")
+    for token, k in held.items():
+        out = out.replace(token, k)
+    return out
+
+
 _GOOGLE_READS: dict = {}
 # Firms whose sources disagree on whether they are closed (Spec v2.13 s.13
 # 'Firm status': the review queue; the firm is not marked closed).

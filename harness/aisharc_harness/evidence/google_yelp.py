@@ -925,6 +925,51 @@ def fetch_firm_reviews_page(home_html: str, home_url: str) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+# ---------------------------------------------------------------------------
+# Yelp through the Yelp Places API (added 2026-12-09, Tim)
+# ---------------------------------------------------------------------------
+# Used instead of the web-search route when YELP_API_KEY is set and the run is
+# a pilot run (YELP_API_ENABLED=1, set by orchestrator/railway_start.py for
+# pilot query IDs only, to limit API usage). Storage (Tim, 2026-12-09): only
+# the Yelp business ID and link are written; rating, review count, name,
+# phone and categories are used in memory to decide the Items and are kept
+# out of every written file (the read is marked "redacted", as Google is).
+# A listing that needs review, or a failed call, falls back to the web-search
+# route below.
+
+def yelp_api_enabled() -> bool:
+    from . import yelp_api
+    return bool(yelp_api.api_key()) and os.environ.get("YELP_API_ENABLED", "") == "1"
+
+
+def read_yelp_api(firm: dict, town: str) -> Optional[Dict[str, Any]]:
+    """The fetch_yelp result shape from a Yelp Places API read, or None to
+    use the web-search route instead."""
+    from . import yelp_api
+    r = yelp_api.read_yelp_listing(firm["name"], town,
+                                   phone=firm.get("phone_recorded") or firm.get("phone"))
+    if r.status == "found":
+        f = r.facts
+        cats = f.get("categories") or []
+        low = " ".join(cats).lower()
+        return {"accessible": True, "url": r.url, "name": f.get("name"),
+                "address": None, "city": f.get("city"), "phone": f.get("phone"),
+                "categories": cats, "hours": {}, "rating": f.get("rating"),
+                "count": f.get("review_count"), "services_text": "",
+                "has_install": bool(re.search(r"\binstall", low)),
+                "has_repair": bool(re.search(r"\brepair", low)),
+                "founding_year_field": None, "founding_year_bio": None,
+                "platform_status": "found", "method": "yelp-api",
+                "found_by": "Yelp Places API (%s)" % ("phone" if r.found_by == "phone" else "name search"),
+                "search": "Yelp Places API", "yelp_api": True, "redacted": True,
+                "yelp_business_id": r.business_id, "checked_at": r.checked_at}
+    if r.status == "not_found":
+        return {"accessible": False, "platform_status": "absent", "method": "yelp-api",
+                "search": "Yelp Places API", "yelp_api": True,
+                "reason": "Yelp Places API: %s" % r.reason, "checked_at": r.checked_at}
+    return None
+
+
 def collect(firm: dict, disc: dict, listing: Optional[dict],
             home_html: Optional[str], home_url: Optional[str],
             run_date: str, town: str = "Coppell") -> Dict[str, Any]:
@@ -942,7 +987,11 @@ def collect(firm: dict, disc: dict, listing: Optional[dict],
     # --- Yelp -----------------------------------------------------------
     yelp_url = disc.get("yelp_url") or (
         listing.get("yelp_url") if listing else None)
-    yelp = fetch_yelp(firm_name, yelp_url, town=town)
+    yelp = None
+    if yelp_api_enabled():
+        yelp = read_yelp_api(firm, town)
+    if yelp is None:
+        yelp = fetch_yelp(firm_name, yelp_url, town=town)
     out["yelp"] = yelp
 
     # --- Google ---------------------------------------------------------
