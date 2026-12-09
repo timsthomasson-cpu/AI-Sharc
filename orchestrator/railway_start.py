@@ -23,6 +23,9 @@ latest OpenAI API and Meta Model API runs and stores each reply as the run's nex
 With RUN_TASK=yelp_trial, it looks up a few Houston firms through the Yelp Places API and prints
 the outcomes (orchestrator/yelp_trial.py; RUN_TRIAL_LIMIT, default 3; nothing is written to the database).
 
+RUN_SCOPE=all_audited audits every pilot firm (also those already audited under any task of the same town
+and ZIP), and RUN_BATCH=k/n runs one slice of the list; RUN_FIRM_IDS, when set, overrides both.
+
 With RUN_QUERY_ID set (e.g. hvac-houston-77002-t2), it audits that query, only when the query is a pilot
 query (PILOT_QUERY_PREFIXES, default hvac-houston-77002), with Yelp read through the Yelp Places API (RUN_FIRM_IDS, comma separated,
 limits it to those firms):
@@ -155,8 +158,12 @@ def run(query_id):
     registry = os.path.join(out_dir, "firms-%s.json" % query_id)
     py = sys.executable
     ids = os.environ.get("RUN_FIRM_IDS", "").strip()
+    scope = os.environ.get("RUN_SCOPE", "").strip()      # all_audited: every pilot firm (Tim, 2026-12-09)
+    batch = os.environ.get("RUN_BATCH", "").strip()      # k/n
     steps = [[py, os.path.join(HERE, "firm_registry.py"), "--query-id", query_id, "--out", registry]
-             + (["--firm-ids", ids] if ids else []),
+             + (["--firm-ids", ids] if ids else [])
+             + (["--scope", scope] if scope and not ids else [])
+             + (["--batch", batch] if batch and not ids else []),
              [py, os.path.join(HERE, "run_query.py"), "--registry", registry, "--out-dir", out_dir, "--resume"],
              [py, os.path.join(HERE, "load_results.py"), "audits", out_dir]]
     for step in steps:
