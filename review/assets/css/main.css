@@ -93,3 +93,17 @@ details .a{padding:0 18px 16px;color:#43566b;}
 @media(max-width:800px){.g3{grid-template-columns:1fr;}.g2{grid-template-columns:1fr;}.hero h1{font-size:2rem;}h1{font-size:1.9rem;}h2{font-size:1.45rem;}.site-header .wrap{padding-top:10px;padding-bottom:10px;}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto;}}
 
+
+/* --- homepage hero (photo + copy) --- */
+.home-hero{background:var(--navy);color:#dce8f4;padding:64px 0 56px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
+.home-hero h1{color:#fff;font-size:2.6rem;line-height:1.12;margin:0 0 18px;max-width:20ch}
+.home-hero p.lead{font-size:1.12rem;color:#c7d8e8;max-width:54ch;margin:0 0 26px}
+.home-hero .accent{color:var(--teal)}
+.home-hero .btn-ghost{color:#fff;border-color:rgba(255,255,255,.45)}
+.home-hero .note{color:#8fa9c4}
+.home-hero-img img{box-shadow:0 18px 44px rgba(0,0,0,.35)}
+@media (max-width:840px){.home-hero{grid-template-columns:1fr;padding:44px 0 40px}.home-hero h1{font-size:2rem}}
+
+/* --- digest quote cards --- */
+.card.quote .q{font-size:1.08rem;line-height:1.5;color:var(--navy);font-weight:500;margin:0 0 10px}
+.card.quote .src{font-size:.85rem;color:#5a6b7c;margin:0}
