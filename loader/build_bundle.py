@@ -5,13 +5,15 @@ Usage: build_bundle.py <run_dir> <out.json>
   <run_dir> holds, per audit, <prefix>__audit-data.json, __summary.json and __delivery-check.json
   (any folder layout; files are found by name).
 
-Checks (Spec v2.15 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
+Checks (Spec v2.19 §13): filename pattern, query_id pattern, checked_at ISO 8601 with seconds and
 offset equal to the filename timestamp, vendor/product/spec_version present, the row counts for the
 file's spec_version, controlled vocabulary, a source URL on every Item row except Not accessible /
 Not completed.
-  * spec_version '2.15' (new audits, Spec v2.15): 51 rows (7 Category result / 27 Item / 17 Ranking
+  * spec_version '2.19' (new audits, Spec v2.19): 50 rows (7 Category result / 26 Item / 17 Ranking
+    Suggestion; C1.3 retired). spec_version '2.15' (audits run under v2.15 to v2.18, still graded and
+    ranked until the firm is re-audited under v2.19): 51 rows (7 Category result / 27 Item / 17 Ranking
     Suggestion, S14-S16 added); spec_version '2.14' (audits run under v2.14, still graded and ranked
-    until the firm is re-audited): 48 rows (7 / 27 / 14). For both, the run block carries no_readable_website (boolean), access_reason (the Inability to Access
+    until the firm is re-audited): 48 rows (7 / 27 / 14). For all three, the run block carries no_readable_website (boolean), access_reason (the Inability to Access
     Website Reason when no_readable_website is true, otherwise null) and identity_not_confirmed
     (boolean).
   * spec_version '2.1' to '2.6' (historical test data, Spec §13): 36 rows (7/21/8), accepted as
@@ -37,12 +39,14 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("populates", "Populates")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
-CURRENT_VERSION = "2.15"
+CURRENT_VERSION = "2.19"
 # Graded (non-historical) versions: v2.14 audits stay graded and ranked, without the v2.15 area cap,
-# until the firm is re-audited under v2.15 (Spec v2.15 §13).
-GRADED_VERSIONS = ("2.14", "2.15")
+# until the firm is re-audited under v2.15 (Spec v2.15 §13); v2.15 audits stay graded on points
+# allocation v3 until the firm is re-audited under v2.19 (Spec v2.19 §13).
+GRADED_VERSIONS = ("2.14", "2.15", "2.19")
 HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-ROW_COUNTS = {"2.15": (51, {"Category result": 7, "Item": 27, "Ranking Suggestion": 17}),
+ROW_COUNTS = {"2.19": (50, {"Category result": 7, "Item": 26, "Ranking Suggestion": 17}),
+              "2.15": (51, {"Category result": 7, "Item": 27, "Ranking Suggestion": 17}),
               "2.14": (48, {"Category result": 7, "Item": 27, "Ranking Suggestion": 14})}
 ROW_COUNTS.update({v: (36, {"Category result": 7, "Item": 21, "Ranking Suggestion": 8}) for v in HISTORICAL_VERSIONS})
 # Inability to Access Website Reasons that put a firm under the No readable website rule (Spec v2.14 §5).

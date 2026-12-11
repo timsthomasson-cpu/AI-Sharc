@@ -32,7 +32,7 @@ def run_block(version="2.14", **over):
     r = {"run_id": "r1", "firm_id": "examplehvac", "firm": "Example HVAC", "query": "Find all HVAC firms ...",
          "query_id": "hvac-houston-77002-t2", "town_zip": "Houston, TX 77002", "checked_at": CHECKED_AT,
          "spec_version": version, "vendor": "AI Sharc", "product": "harness", "evidence_source": "runs/x"}
-    if version in ("2.14", "2.15"):
+    if version in ("2.14", "2.15", "2.19"):
         r.update({"no_readable_website": False, "access_reason": None, "identity_not_confirmed": False,
                   "service_type": "residential"})
     r.update(over)
@@ -47,6 +47,17 @@ class BuildBundle(unittest.TestCase):
         with open(os.path.join(d, NAME.replace("__audit-data.json", "__summary.json")), "w") as fh:
             json.dump(summary or {}, fh)
         return b.main(d, os.path.join(tempfile.mkdtemp(), "bundle.json"))
+
+    def test_v219_50_rows_accepted(self):
+        # Spec v2.19 §13: 50 rows (7/26/17), C1.3 retired.
+        res = self.build(run_block("2.19"), rows(7, 26, 17))
+        self.assertEqual(res["rejected"], [])
+        self.assertEqual(len(res["audits"][0]["rows"]), 50)
+        self.assertFalse(res["audits"][0]["audit"]["historical"])
+
+    def test_v219_with_51_rows_rejected(self):
+        res = self.build(run_block("2.19"), rows(7, 27, 17))
+        self.assertIn("expected 50 (7/26/17)", "; ".join(res["rejected"][0]["problems"]))
 
     def test_v215_51_rows_accepted(self):
         # Spec v2.15 §13: 51 rows (7/27/17) with S14-S16.

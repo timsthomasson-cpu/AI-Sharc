@@ -1,10 +1,12 @@
-"""AI Sharc rules engine — Spec v2.15 (100-point model, points allocation v3).
+"""AI Sharc rules engine — Spec v2.19 (100-point model, points allocation v4).
 
-Implements the scored audit (27 scored Items in 7 Categories) and the 17
-Ranking Suggestions, as defined in the Audit Specification v2.15 (changes
-approved by Tim 2026-12-01). New audits are stamped spec_version '2.15'
-with 51 rows: 7 Category results + 27 Items + 17 Ranking Suggestions (no
-Gate rows; Spec s.13). v2.15 over v2.14: C2.1 passes on any page read
+Implements the scored audit (26 scored Items in 7 Categories) and the 17
+Ranking Suggestions, as defined in the Audit Specification v2.19 (decided
+by Tim 2026-12-11). New audits are stamped spec_version '2.19' with 50
+rows: 7 Category results + 26 Items + 17 Ranking Suggestions (no Gate
+rows; Spec s.13). v2.19 over v2.15: C1.3 retired, C1.1 and C1.2 9 points
+each (s.6.1); bbb.org is not read, C3.2 is Not checked with the BBB
+profile suggestion and link (s.6.3). v2.15 over v2.14: C2.1 passes on any page read
 (s.6.2); a firm failing C2.1 is graded no higher than C, flag Area not
 confirmed (s.8); S14-S16 (s.9).
 
@@ -57,7 +59,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.15"
+SPEC_VERSION = "2.19"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -89,9 +91,9 @@ CAPPED_GRADE = "D"
 AREA_CAPPED_GRADE = "C"
 
 # Audit Data row counts (Spec s.13).
-ROWS_TOTAL = 51
+ROWS_TOTAL = 50
 CATEGORY_ROWS = 7
-ITEM_ROWS = 27
+ITEM_ROWS = 26
 SUGGESTION_ROWS = 17
 
 
@@ -155,10 +157,10 @@ CATEGORY_ORDER = (
     "Machine Readability",
 )
 
-# Points allocation v3 (Spec s.6, decided by Tim 2026-11-23 / 2026-11-24,
-# confirmed 2026-11-28). 27 scored Items, 100 points.
+# Points allocation v4 (Spec v2.19 s.6, decided by Tim 2026-12-11): v3 with
+# C1.3 retired and C1.1 and C1.2 back to 9. 26 scored Items, 100 points.
 ITEM_POINTS: Dict[str, int] = {
-    "C1.1": 7, "C1.2": 7, "C1.3": 4, "C1.4": 4,
+    "C1.1": 9, "C1.2": 9, "C1.4": 4,
     "C2.1": 7, "C2.2": 5, "C2.3": 4, "C2.4": 3,
     "C3.1": 7, "G6.1": 1, "G6.2": 1, "G6.3": 1, "C3.3": 2,
     "C4.2": 6, "C4.3": 3, "C4.4": 3, "C4.5": 2, "C4.6": 2,
@@ -181,7 +183,6 @@ CATEGORY_POINTS: Dict[str, int] = {
 ITEM_CATALOG: Dict[str, tuple] = {
     "C1.1": ("Reputation", "Rating and review count readable"),
     "C1.2": ("Reputation", "Rating figures consistent across sources"),
-    "C1.3": ("Reputation", "No recurring unaddressed complaint pattern"),
     "C1.4": ("Reputation", "Review volume"),
     "C2.1": ("Area Coverage", "Service-area page naming town and ZIP"),
     "C2.2": ("Area Coverage", "Install and repair listed separately on that page"),
@@ -220,7 +221,7 @@ WEBSITE_ONLY_ITEMS = frozenset({
 })
 # Items the listings can answer (scored from the listings as usual).
 LISTING_ITEMS = frozenset({
-    "C1.1", "C1.2", "C1.3", "C1.4", "G6.1", "G6.2", "G6.3",
+    "C1.1", "C1.2", "C1.4", "G6.1", "G6.2", "G6.3",
     "C5.1", "C5.2", "C6.1", "G1",
 })
 
@@ -803,25 +804,6 @@ def check_c12_rating_figures(ev: Dict[str, Any], defs: Definitions) -> Row:
                  defs)
 
 
-def check_c13_complaints(ev: Dict[str, Any], defs: Definitions) -> Row:
-    """C1.3 no recurring unaddressed complaint pattern — 4 points."""
-    reviews = ev.get("reviews") or {}
-    if not reviews.get("accessible", True):
-        return _item("C1.3", NOT_ACCESSIBLE,
-                     "Reviews could not be read: %s"
-                     % reviews.get("reason", ""), defs)
-    if reviews.get("recurring_pattern"):
-        return _item("C1.3", MISSING,
-                     "Recurring unaddressed complaint pattern: %s"
-                     % reviews["recurring_pattern"], defs)
-    if reviews.get("single_cluster"):
-        return _item("C1.3", PASS_WITH_WARNING,
-                     "Single recent complaint cluster, no recurring pattern: %s"
-                     % reviews["single_cluster"], defs)
-    return _item("C1.3", PASS, "No recurring unaddressed complaint pattern found.",
-                 defs)
-
-
 def check_c14_review_volume(ev: Dict[str, Any], defs: Definitions) -> Row:
     """C1.4 review volume — 4 points (new in v2.14, Spec s.6.1). At least
     100 reviews on ONE independent platform (Google, Meta or Yelp) whose
@@ -1275,7 +1257,6 @@ def check_c74_m5(ev: Dict[str, Any], defs: Definitions) -> Row:
 ITEM_CHECKS = {
     "C1.1": check_c11_rating_readable,
     "C1.2": check_c12_rating_figures,
-    "C1.3": check_c13_complaints,
     "C1.4": check_c14_review_volume,
     "C2.1": check_c21_area_page,
     "C2.2": check_c22_install_repair,
@@ -1644,38 +1625,39 @@ LEVER_CHECKS = SUGGESTION_CHECKS
 # ---------------------------------------------------------------------------
 
 
+BBB_SUGGESTION = ("Review and respond to any complaints on your BBB profile, "
+                  "and keep your BBB accreditation and rating consistent with "
+                  "what your website says.")
+BBB_GET_LISTED = ("A business not on BBB can add itself for free at "
+                  "https://www.bbb.org/get-listed.")
+
+
 def check_section4_bbb(ev: Dict[str, Any], defs: Definitions) -> Row:
     """C3.2 BBB accreditation and rating consistent with bbb.org — Ranking
-    Suggestion, Section 4, not scored (Spec s.6.3, s.4.3 rule 8). Complete
-    only if BBB accredited AND the bbb.org rating is consistent with the
-    rating shown on the firm's site or listings."""
+    Suggestion, Section 4, not scored (Spec v2.19 s.6.3, s.4.3 rule 8).
+
+    From v2.19 (Tim, 2026-12-11) the audit does not read bbb.org or any BBB
+    data, so C3.2 is Not checked for every firm (shown as SUGGESTED) and
+    carries the suggestion to review and respond to complaints on the BBB
+    profile, with a link: the firm's profile address when a public web
+    search returned it and it matched the firm's name and town
+    (ev["bbb"]["profile_url"]), otherwise a bbb.org search link built from
+    the firm's name and town (ev["bbb"]["search_url"])."""
     bbb = ev.get("bbb") or {}
     category, label = SECTION_4_SUGGESTIONS["C3.2"]
-
-    def row(result, text):
-        return Row(0, "Ranking Suggestion", label, result, text,
-                   defs.why("item", "C3.2"), category=category, item_id="C3.2")
-
-    if not bbb.get("claim"):
-        return row(SUGGESTED,
-                   "No BBB accreditation or rating published — add the claim "
-                   "to the website and the BBB profile (a business not on BBB "
-                   "can add itself for free at https://www.bbb.org/get-listed).")
-    if not bbb.get("bbb_org_accessible", True):
-        return row(NOT_CHECKED,
-                   "BBB claim (%s) not independently read on bbb.org: %s"
-                   % (bbb["claim"], bbb.get("reason", "")))
-    if bbb.get("consistent") and bbb.get("accredited") is True:
-        return row(COMPLETE,
-                   "BBB accredited; claim (%s) consistent with bbb.org." % bbb["claim"])
-    if bbb.get("consistent"):
-        return row(SUGGESTED,
-                   "BBB rating consistent with bbb.org but accreditation "
-                   "not confirmed on bbb.org — claim the BBB profile so "
-                   "rating and accreditation are readable on bbb.org.")
-    return row(SUGGESTED,
-               "BBB claim (%s) does not match bbb.org (%s) — correct the "
-               "claim on the website." % (bbb["claim"], bbb.get("bbb_org", "")))
+    profile = bbb.get("profile_url") or ""
+    search = bbb.get("search_url") or ""
+    if profile:
+        link = "Your BBB profile: %s." % profile
+    elif search:
+        link = ("Find your BBB profile here: %s. If you have no BBB profile, %s"
+                % (search, BBB_GET_LISTED[0].lower() + BBB_GET_LISTED[1:]))
+    else:
+        link = BBB_GET_LISTED
+    text = "%s %s (BBB data is not read by the audit, Spec v2.19 s.6.3.)" % (
+        BBB_SUGGESTION, link)
+    return Row(0, "Ranking Suggestion", label, NOT_CHECKED, text,
+               defs.why("item", "C3.2"), category=category, item_id="C3.2")
 
 
 SECTION_4_SUGGESTION_CHECKS = {
@@ -1897,7 +1879,7 @@ def _category_rows(item_rows: List[Row], result: "AuditResult",
 def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 evidence: Dict[str, Any], defs: Definitions,
                 spec_version: str = SPEC_VERSION) -> AuditResult:
-    """Score one audit from its evidence. Returns the 51 rows (27 Items, 7
+    """Score one audit from its evidence. Returns the 50 rows (26 Items, 7
     Category results, 16 Section 6 Ranking Suggestions, C3.2) plus the
     grade, counts and flags (Spec v2.14 s.5, s.8, s.13)."""
     result = AuditResult(firm=firm, query=query, town_zip=town_zip,
@@ -2048,7 +2030,7 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
 
 
 def _reconcile(result: AuditResult, item_rows: List[Row]) -> None:
-    """Spec s.13 reconciliation: 51 rows = 7 Category results + 27 Items +
+    """Spec s.13 reconciliation: 50 rows = 7 Category results + 26 Items +
     17 Ranking Suggestions; points reconcile against the allocation."""
     rows = result.rows
     assert len(rows) == ROWS_TOTAL, "expected %d rows, got %d" % (ROWS_TOTAL, len(rows))
@@ -2075,12 +2057,12 @@ def top_percent(rank: int, eligible_count: int) -> int:
 
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.15.json")
+AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.19.json")
 LEGACY_DEFINITIONS_PATH = os.path.join(_HERE, "definitions.json")
 
 
 def load_audit_definitions(path: Optional[str] = None) -> Definitions:
-    """The Spec v2.14 definitions for the scored audit (27 Items, C3.2,
+    """The Spec v2.19 definitions for the scored audit (26 Items, C3.2,
     S1-S13): pass criteria and Observed rules for the why-it-matters text."""
     return Definitions.load(path or AUDIT_DEFINITIONS_PATH)
 
