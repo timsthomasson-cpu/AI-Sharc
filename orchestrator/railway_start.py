@@ -7,6 +7,7 @@ With no RUN_QUERY_ID set, it runs a self-check and exits:
   - one Brave search, if BRAVE_SEARCH_API_KEY is set,
   - one Census 2020 population read (ZCTA 77002), if CENSUS_API_KEY is set,
   - one OpenAI API call that lists the models the key can use, if OPENAI_API_KEY is set (no tokens used),
+  - one Meta Model API call that lists the models the key can use, if META_MODEL_API_KEY is set (no tokens used),
   - Chromium starts and renders a page.
 
 With RUN_TASK=openai_shopping_query, it runs the Prompt v1 shopping queries through the OpenAI API
@@ -108,6 +109,25 @@ def openai_check():
     return "%d models available; GPT models include %s" % (len(ids), ", ".join(gpt[-5:]) or "none")
 
 
+def meta_check():
+    """List the models the Meta Model API key can use (GET /v1/models). Costs nothing; the key is never printed.
+    model_not_found on a run means the key's team cannot use that model; this shows what it can use."""
+    import json
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request("https://api.meta.ai/v1/models",
+                                 headers={"Authorization": "Bearer " + os.environ["META_MODEL_API_KEY"]})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            ids = sorted(m.get("id", "") for m in json.loads(resp.read().decode("utf-8")).get("data", []))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("HTTP %d from Meta (401 = key not valid)" % exc.code)
+    muse = [i for i in ids if "muse-spark" in i]
+    if not muse:
+        raise RuntimeError("no Muse Spark model available to this key; models: %s" % (", ".join(ids) or "none"))
+    return "%d models available: %s" % (len(ids), ", ".join(ids))
+
+
 def chromium_check():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
@@ -130,6 +150,8 @@ def self_check():
         results.append(check("Census API", census_check))
     if os.environ.get("OPENAI_API_KEY"):
         results.append(check("OpenAI API", openai_check))
+    if os.environ.get("META_MODEL_API_KEY"):
+        results.append(check("Meta Model API", meta_check))
     print("self-check %s" % ("passed" if all(results) else "FAILED"))
     return 0 if all(results) else 1
 
