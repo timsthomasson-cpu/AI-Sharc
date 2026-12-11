@@ -123,6 +123,71 @@ def test_text_search_reresolved_with_website_phones(monkeypatch):
     assert [c[0] for c in calls] == ["POST", "GET"]   # one search, one details call
 
 
+def _mock_two_searches(monkeypatch, by_query, details, calls):
+    """POST answers depend on the text query (name search vs phone search)."""
+    def request(method, url, headers, json_body=None):
+        calls.append((method, (json_body or {}).get("textQuery")))
+        if method == "POST":
+            return 200, {"places": by_query.get(json_body["textQuery"], [])}, ""
+        return 200, details, ""
+    monkeypatch.setattr(GP, "_request", request)
+    monkeypatch.setenv(GP.API_KEY_ENV, KEY)
+
+
+def test_phone_search_finds_listing_the_name_search_missed(monkeypatch):
+    """Spec v2.20 s.13 (proposed): no match on the name search -> the firm's
+    phone is searched; a result matching that phone is accepted."""
+    calls = []
+    other = {"id": "ChIJother", "displayName": {"text": "Someone Else"},
+             "nationalPhoneNumber": "(555) 000-1111"}
+    _mock_two_searches(monkeypatch, {
+        "Example Heating & Air, Coppell, TX": [other],
+        "(555) 555-0100": [{"id": PLACE_ID, "displayName": {"text": "Example Heating"},
+                            "nationalPhoneNumber": "(555) 555-0100"}]},
+        _place(), calls)
+    read = GP.read_google_listing("Example Heating & Air", "Coppell", None, ["555.555.0100"], [])
+    assert read.found and read.place_id == PLACE_ID
+    assert read.place_id_source == "text search: phone match"
+    assert "phone search: (555) 555-0100" in read.search
+    assert [c[0] for c in calls] == ["POST", "POST", "GET"]
+
+
+def test_phone_search_after_zero_results_and_in_reresolve(monkeypatch):
+    calls = []
+    _mock_two_searches(monkeypatch, {
+        "(555) 555-0100": [{"id": PLACE_ID, "nationalPhoneNumber": "(555) 555-0100"}]},
+        _place(), calls)
+    first = GP.read_google_listing("Example", "Coppell", None, [], [])
+    assert first.status == "absent"
+    again = GP.reresolve(first, "Example", "Coppell", ["(555) 555-0100"], [])
+    assert again.found and again.place_id == PLACE_ID
+    # The same phone is not searched twice.
+    third = GP.reresolve(again, "Example", "Coppell", ["(555) 555-0100"], [])
+    assert third is again
+    assert [c[0] for c in calls] == ["POST", "POST", "GET"]
+
+
+def test_several_matches_are_not_searched_further(monkeypatch):
+    calls = []
+    two = [{"id": "ChIJa", "nationalPhoneNumber": "(555) 555-0100"},
+           {"id": "ChIJb", "nationalPhoneNumber": "(555) 555-0100"}]
+    _mock_two_searches(monkeypatch, {"Example, Coppell, TX": two}, _place(), calls)
+    read = GP.read_google_listing("Example", "Coppell", None, ["(555) 555-0100"], [])
+    assert read.status == "not_checked" and "several matches" in read.reason
+    assert len(calls) == 1
+
+
+def test_website_matches_on_the_registrable_domain():
+    places = [{"id": "ChIJsub", "websiteUri": "https://houston.example-heating.test/ac-repair"}]
+    cls = GP.classify_candidates(places, "Example", "Houston", [], ["https://www.example-heating.test/"])
+    assert cls["outcome"] == "accepted" and cls["by"] == "website"
+    # A shared host never matches on its domain alone.
+    fb = [{"id": "ChIJfb", "websiteUri": "https://www.facebook.com/otherfirm"}]
+    cls = GP.classify_candidates(fb, "Example", "Houston", [], ["https://facebook.com/examplefirm"])
+    assert cls["outcome"] != "accepted"
+    assert GP.phone_query("713.555.0100") == "(713) 555-0100" and GP.phone_query("555") is None
+
+
 # --- the runner: Items scored from Google, nothing of Google's written -----
 
 def _written(tmp_path):

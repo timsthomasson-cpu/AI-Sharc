@@ -6,11 +6,11 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.18 release, 2026-12-10)
+## Live revisions (as of the v2.20 release, 2026-12-11)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.19 (2026-12-11) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.19.md |
+| AI Sharc Audit Specification | v2.20 (2026-12-11) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.20.md |
 | Definition of Terms | Rev 8.7 (2026-12-01) | Governing (words only) | Internal | definition-of-terms-rev8.7.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 18 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev18.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
@@ -49,6 +49,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-01 | Everyday-wording shopping-query variants (Tim, approved 2026-12-01; the original tasks kept): Spec v2.16 §3 and §13 — tasks 4 'near me', 5 the area name, 6 the town, run on the API agents beside tasks 1 to 3 (the control); firms they name are audited under task 2; never change a grade; shopping query_ids t1 to t6, audits t1 to t3. Shopping Query Prompt v1 revision 4 (Part C); Licensed Home Trade Field Mapping Rev 18; test-database agent_runs query_id check t1 to t6; loader, firm registry and API runner. Definition of Terms Rev 8.7 unchanged. | Tim |
 | 2026-12-10 | Spec v2.18 (Tim: changes decided 2026-12-09, draft 'Audit Specification v2.18 — Draft: Changes for Approval' approved 2026-12-10; released when Tim merges the release pull request): Yelp read through the Yelp Places API, storing only the Yelp business ID, link, per-Item result and checked_at; second-network reads from Tim's computer (pc_page_reads), new reason NO-RESPONSE (unverified until the second read decides), DEAD only when the second network gets no answer either, PARKED detected from the page read; paid-API audits for pilot queries only, with pilot-area re-audits covering every firm already audited there. Deviation logged: the code (PRs #49–#53) came before the Specification. No Item, point, grade-band or cap change; spec_version stamp stays '2.15'. Other documents unchanged. | Tim |
 | 2026-12-11 | Spec v2.19 (Tim: decided 2026-12-11, draft 'Audit Specification v2.19 — Draft: BBB Complaints Out of the Audit' approved 2026-12-11 with 1a, 2a, 3a; released when Tim merges the release pull request): C1.3 retired, C1.1 and C1.2 back to 9 points (allocation v4); BBB not a C1.2 source; bbb.org not read; C3.2 shown as SUGGESTED with 'Review and respond to any complaints on your BBB profile' and a BBB profile link. spec_version '2.19', 50 rows (7/26/17). Definition of Terms and Licensed Home Trade Field Mapping follow in their own revisions. | Tim |
+| 2026-12-11 | Spec v2.20 (Tim asked for the harness items 'Google matching' and 'version label' 2026-12-11; released when Tim approves the draft and merges the release pull request): Google place-ID search adds up to two phone searches when the name search finds no single phone or website match, and a website matches on its registrable domain (§4.3 rule 2, §13); challenge, error and placeholder page titles are not a website's name (§6.6); the audit's harness field names its spec_version. No Item, point, grade-band or cap change; stamp stays '2.19'. | Tim |
 
 ## Open items
 

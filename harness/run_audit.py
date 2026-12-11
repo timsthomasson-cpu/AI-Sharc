@@ -75,6 +75,7 @@ from aisharc_harness.rules.engine import NOT_READ_PREFIX as _NOT_READ_PREFIX
 from aisharc_harness.rules.engine import (
     CATEGORY_ORDER, GOOGLE_NOT_STORED, ITEM_CATALOG, SUGGESTION_IDS, Definitions,
     SPEC_VERSION as ENGINE_SPEC_VERSION, load_audit_definitions,
+    ROWS_TOTAL, CATEGORY_ROWS, ITEM_ROWS, SUGGESTION_ROWS,
     norm_licence, norm_phone, norm_text, score_audit, website_access,
 )
 
@@ -101,7 +102,7 @@ RUN_TIME = _RUN_NOW.strftime("%H%M")
 # date_checked / time_checked / timezone fields in the run record.
 CHECKED_AT = _RUN_NOW.isoformat(timespec="seconds")
 FILENAME_TIMESTAMP = _RUN_NOW.strftime("%Y%m%dT%H%M%S%z")
-RUN_ID = "%s-%s-v214" % (RUN_DATE, RUN_TIME)  # Dynamic run id for v2.14 audits: date + time (was "-v26"). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
+RUN_ID = "%s-%s-v%s" % (RUN_DATE, RUN_TIME, ENGINE_SPEC_VERSION.replace(".", ""))  # Dynamic run id: date + time + spec version (e.g. -v219; "-v214" was hardcoded until 2026-12-11, so v2.15 audits carried it too; was "-v26" before). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
 # Spec v2.19 s.13: new audits record spec_version '2.19' with 50 rows
 # (0/7/26/17; C1.3 retired). v2.15 audits had 51 rows (0/7/27/17), v2.14 audits 48 rows (0/7/27/14). Audits stamped 2.1-2.6
 # (36 rows) are test data.
@@ -486,6 +487,41 @@ def _clean_site_name(candidate: str | None, firm_name: str) -> str | None:
     return c
 
 
+# Page titles that are not a business name: bot-challenge, error and
+# placeholder pages (seen as website names in the 10 Dec 2026 audits: "Just
+# a moment...", "Robot Challenge Screen", "SITE NOT FOUND"), which made G1
+# and G6.1-G6.3 fail on a name the firm never used.
+_PLACEHOLDER_TITLE_RE = re.compile(
+    r"^(just a moment|attention required|robot challenge|access denied|"
+    r"forbidden|403\b|404\b|500\b|502\b|503\b|page not found|not found|"
+    r"site not found|website not found|error\b|coming soon|under construction|"
+    r"account suspended|index of\b|domain .*for sale|this domain|"
+    r"default web site page|welcome to nginx)\b"
+    r"|^(it works|untitled|home page|home)\W*$",
+    re.I)
+# Words that describe the trade, not a business; a title made only of them
+# (for example "Hot Water" or "AC Repair Houston") is not a business name.
+_GENERIC_TITLE_WORDS = {
+    "home", "welcome", "hot", "water", "heater", "heaters", "ac", "a/c", "air",
+    "conditioning", "conditioner", "heating", "cooling", "hvac", "repair",
+    "repairs", "service", "services", "installation", "replacement",
+    "plumbing", "plumber", "electrical", "electrician", "roofing", "contractor",
+    "contractors", "company", "houston", "tx", "texas", "best", "near", "me",
+    "and", "&", "the", "in", "of", "for", "your", "residential", "commercial"}
+
+
+def is_placeholder_name(name: str | None) -> bool:
+    """True for a candidate name that is a challenge, error or placeholder
+    page title, or only generic trade words."""
+    c = (name or "").strip()
+    if not c:
+        return True
+    if _PLACEHOLDER_TITLE_RE.match(c):
+        return True
+    words = re.findall(r"[a-z/&]+", c.lower())
+    return bool(words) and all(w in _GENERIC_TITLE_WORDS for w in words)
+
+
 def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
     """The business name as shown on the website, and how it was found.
 
@@ -504,7 +540,7 @@ def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
         html or "", re.I)
     if m:
         name = _clean_site_name(m.group(1), firm_name)
-        if name:
+        if name and not is_placeholder_name(name):
             return name, "og:site_name"
     text = F.html_to_text(html or "")
     if firm_name and norm_text(firm_name) in norm_text(text):
@@ -513,8 +549,10 @@ def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
     if m:
         title = F.html_to_text(m.group(1)).strip()
         name = _clean_site_name(title, firm_name)
-        if name:
+        if name and not is_placeholder_name(name) and not is_placeholder_name(title):
             return name, "page <title> first segment"
+        if name:
+            return None, "page <title> is a placeholder or challenge page, not a name"
     return None, "no name found"
 
 
@@ -2620,7 +2658,10 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         "no_readable_website": bool(result.no_readable_website),
         "access_reason": result.access_reason if result.no_readable_website else None,
         "identity_not_confirmed": bool(result.identity_not_confirmed),
-        "harness": "run_audit.py (Spec v2.14); harness test only — no Report Card issued"
+        # The label names the spec_version the audit is stamped with (it was
+        # hardcoded "Spec v2.14" until 2026-12-11, also on v2.15 audits).
+        "harness": "run_audit.py (Spec v%s); harness test only — no Report Card issued"
+        % SPEC_VERSION
         + ("; output %s" % os.path.basename(out_root.rstrip("/"))
            if out_root else ""),
         # The loader's evidence_source: run file path + run id (Agg. s.2).
@@ -3043,9 +3084,11 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
                      "**Query:** %s"
                      % (RUN_DATE, RUN_ID, SPEC_VERSION, QUERY))
         lines.append("")
-        lines.append("**Spec v2.14 (100-point model, points allocation v3):** "
-                     "27 scored Items, 48 rows (7 Category results + 27 Items "
-                     "+ 14 Ranking Suggestions); no Gate rows; no Grade F — "
+        lines.append("**Spec v%s (100-point model):** %d scored Items, %d rows "
+                     "(%d Category results + %d Items + %d Ranking Suggestions); "
+                     "no Gate rows; no Grade F — "
+                     % (SPEC_VERSION, ITEM_ROWS, ROWS_TOTAL, CATEGORY_ROWS,
+                        ITEM_ROWS, SUGGESTION_ROWS) +
                      "No readable website and identity not confirmed cap the "
                      "grade at D. Eligible ranks are WITHIN each town.")
         lines.append("")
