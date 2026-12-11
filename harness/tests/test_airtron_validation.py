@@ -66,7 +66,7 @@ EVIDENCE_BACKED_SUGGESTIONS = {
 }
 
 
-AIRTRON_EXPECTED = {"grade": "C", "points": 45, "high": 16, "passed": 11}
+AIRTRON_EXPECTED = {"grade": "C", "points": 41, "high": 16, "passed": 10}
 
 
 def airtron_evidence() -> dict:
@@ -82,7 +82,6 @@ def airtron_evidence() -> dict:
             "C1.2": {"website_rating": {"rating": 4.8, "count": 4565},
                      "rating_platforms": {
                          "google": {"accessible": True, "rating": None, "count": None}}},
-            "C1.3": {"reviews": {"accessible": True}},
             "C2.1": {"town": "Coppell", "zip": "75019",
                      "service_area_page": {"accessible": True, "names_town_zip": True}},
             "C2.2": {"service_area_page": {"accessible": True, "install_repair_separate": True}},
@@ -167,10 +166,10 @@ def main() -> None:
     assert by_item["G1"].human_review
 
     print()
-    print("== Counting on the v2.14 composition (27 scored Items) ==")
+    print("== Counting on the v2.14 composition (26 scored Items, v2.19) ==")
     high = sum(1 for r in result.rows
                if r.row_type == "Item" and r.result in (MISSING, NOT_ACCESSIBLE))
-    print("  Items: 27 | High: %d | passed: %d | total points: %d/100 | grade: %s"
+    print("  Items: 26 | High: %d | passed: %d | total points: %d/100 | grade: %s"
           % (high, result.passed_items, result.total_points, result.grade))
     # The engine is stricter than the sample's derivation on C1.2 (no
     # independent figure to compare -> Not accessible, not a derived Pass)
@@ -196,8 +195,8 @@ def main() -> None:
     print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
     print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
     print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
-    assert result.spec_version == "2.15"
-    assert len(result.rows) == 51
+    assert result.spec_version == "2.19"
+    assert len(result.rows) == 50
     assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
     assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points
     assert result.high_issues == AIRTRON_EXPECTED["high"], result.high_issues

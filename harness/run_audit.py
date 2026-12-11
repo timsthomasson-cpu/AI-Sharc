@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""AI Sharc harness — full audit runner (Spec v2.15).
+"""AI Sharc harness — full audit runner (Spec v2.19).
 
-Bridges the evidence fetchers to the rules engine for all 51 rows per firm
-(Spec v2.15 s.13: 7 Category results, 27 Items, 17 Ranking Suggestions —
+Bridges the evidence fetchers to the rules engine for all 50 rows per firm
+(Spec v2.19 s.13: 7 Category results, 26 Items, 17 Ranking Suggestions —
 S1 to S16 and C3.2 BBB accreditation and rating consistent with bbb.org).
-New audits record spec_version '2.15'. v2.15: C2.1 counts the town and ZIP
+New audits record spec_version '2.19'. v2.19: C1.3 retired, C1.1 and C1.2
+9 points; bbb.org is not read and C3.2 carries the BBB profile link. v2.15: C2.1 counts the town and ZIP
 on any page read, including service-area, location and ZIP-list pages found
 from the homepage (find_area_pages); a firm failing C2.1 is capped at C and
 flagged Area not confirmed; S14/S15 read the town's area search terms. There are no Gate rows and no
@@ -101,8 +102,8 @@ RUN_TIME = _RUN_NOW.strftime("%H%M")
 CHECKED_AT = _RUN_NOW.isoformat(timespec="seconds")
 FILENAME_TIMESTAMP = _RUN_NOW.strftime("%Y%m%dT%H%M%S%z")
 RUN_ID = "%s-%s-v214" % (RUN_DATE, RUN_TIME)  # Dynamic run id for v2.14 audits: date + time (was "-v26"). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
-# Spec v2.15 s.13: new audits record spec_version '2.15' with 51 rows
-# (0/7/27/17). v2.14 audits had 48 rows (0/7/27/14). Audits stamped 2.1-2.6
+# Spec v2.19 s.13: new audits record spec_version '2.19' with 50 rows
+# (0/7/26/17; C1.3 retired). v2.15 audits had 51 rows (0/7/27/17), v2.14 audits 48 rows (0/7/27/14). Audits stamped 2.1-2.6
 # (36 rows) are test data.
 SPEC_VERSION = ENGINE_SPEC_VERSION
 # Vendor / Product (Tim's decision 2026-11-18): which Shopping Agent
@@ -282,7 +283,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION in ("2.14", "2.15") and (
+    if SPEC_VERSION in ("2.14", "2.15", "2.19") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -290,7 +291,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION in ("2.14", "2.15"):
+    if SPEC_VERSION in ("2.14", "2.15", "2.19"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
@@ -1290,53 +1291,24 @@ def fetch_listing(place_id: str | None, notes: list,
 # ---------------------------------------------------------------------------
 
 
-def _bbb_evidence(claim: str | None, firm_name: str, notes: list) -> dict:
-    """BBB claim vs bbb.org. bbb.org usually blocks automated reads; a
-    blocked read is Not accessible, never worked around. If the search page
-    does load, the firm's grade is only trusted when it appears next to
-    the firm's name on that page. Returns the claim, whether bbb.org was
-    readable, whether the rating is consistent with the claim, and whether
-    the firm is BBB accredited on bbb.org (True / False / None when the
-    read does not state it) — the engine needs accreditation as well as
-    rating consistency for C3.2 BBB accreditation and rating consistent
-    with bbb.org Complete (Spec s.4.3 rule 8)."""
-    if not claim:
-        return {"claim": None}
-    res = F.fetch_bbb(firm_name, TOWN)
-    if not res.get("accessible"):
-        notes.append("bbb.org not readable for %s: %s"
-                     % (firm_name, res.get("reason", "")))
-        return {"claim": claim, "bbb_org_accessible": False,
-                "reason": res.get("reason", "")}
-    text = res.get("text", "")
-    pos = norm_text(text).find(norm_text(firm_name))
-    if pos < 0:
-        notes.append("bbb.org search page loaded but did not return a "
-                     "profile for %s." % firm_name)
-        return {"claim": claim, "bbb_org_accessible": False,
-                "reason": "bbb.org search page did not return this firm's profile"}
-    window = text[max(0, pos - 100):pos + 400]
-    grade = re.search(r"\b(A\+|A-|A|B\+|B-|B|C\+|C|D|F)\b", window)
-    claim_grade = re.search(r"\b(A\+|A-|A|B\+|B-|B|C\+|C|D|F)\b", claim)
-    wlow = window.lower()
-    accredited = None
-    if "not bbb accredited" in wlow or "not accredited" in wlow:
-        accredited = False
-    elif "bbb accredited" in wlow or "accredited since" in wlow:
-        accredited = True
-    if res.get("accredited") is not None:
-        # The profile parse is the more reliable source when available.
-        accredited = res["accredited"]
-    if not grade and accredited is not True:
-        return {"claim": claim, "bbb_org_accessible": False,
-                "reason": "bbb.org profile found but no rating readable"}
-    consistent = True
-    bbb_org = window[:200].strip()
-    if grade and claim_grade and grade.group(1) != claim_grade.group(1):
-        consistent = False
-    return {"claim": claim, "bbb_org_accessible": True,
-            "consistent": consistent, "bbb_org": bbb_org,
-            "accredited": accredited}
+def _bbb_evidence(firm_name: str, notes: list) -> dict:
+    """The BBB link for the C3.2 suggestion (Spec v2.19 s.6.3, Tim
+    2026-12-11). bbb.org and BBB data are not read: the firm's BBB profile
+    address is taken from a public web search, used only when its name,
+    town and HVAC category match the firm (find_bbb_profile_url), and
+    otherwise a bbb.org search link is built from the firm's name and
+    town without fetching it."""
+    from urllib.parse import quote_plus
+    search_url = ("https://www.bbb.org/search?find_country=USA&find_text=%s"
+                  "&find_loc=%s" % (quote_plus(firm_name),
+                                    quote_plus("%s, TX" % TOWN)))
+    try:
+        profile_url = F.find_bbb_profile_url(firm_name, TOWN)
+    except Exception as exc:  # a failed web search only loses the exact link
+        notes.append("BBB profile web search failed for %s: %s" % (firm_name, exc))
+        profile_url = ""
+    notes.append("BBB link (C3.2, not read): %s" % (profile_url or search_url))
+    return {"profile_url": profile_url, "search_url": search_url}
 
 
 def _reviews_evidence(reviews_ev: dict) -> dict:
@@ -2132,8 +2104,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     }
 
     # --- BBB, licence, M2, M4 -------------------------------------------
-    bbb = _bbb_evidence(svc_scan["bbb_claim"] or home_scan["bbb_claim"],
-                        firm["name"], notes)
+    bbb = _bbb_evidence(firm["name"], notes)
     licence_ev = {"published": bool(licence_no),
                   "source": "website" if website_licence else
                   ("meta listing" if licence_no else None)}
@@ -2194,7 +2165,6 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                                      if own_site_rating is not None else None)},
         "C1.2": {"website_rating": website_rating,
                  "rating_platforms": rating_platforms},
-        "C1.3": {"reviews": _reviews_evidence(reviews_ev)},
         "C1.4": {"review_platforms": rating_platforms},
         "C2.1": dict(area_ev["c21"], town=TOWN, zip=ZIP, service_area_page=c2_page),
         "C2.2": {"service_area_page": c2_page},
@@ -2297,12 +2267,6 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     meta_ref = "Meta place %s" % place_id if place_id else "no Meta listing"
     yelp_ref = "Yelp %s" % yelp["url"] if yelp.get("accessible") else "Yelp not readable"
     google_ref = google.ref()
-    reviews_ref = ("Birdeye %s" % reviews_ev["url"]
-                   if reviews_ev.get("accessible") and
-                   reviews_ev.get("source") == "birdeye"
-                   else ("firm reviews page %s" % reviews_ev["url"]
-                         if reviews_ev.get("accessible")
-                         else "no review source readable"))
     home_url = pages["home_url"] if site_pages else ""
     svc_url = pages["service_url"] if site_pages else ""
     c2_url = pages["c2_url"] if site_pages else ""
@@ -2311,7 +2275,6 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "C1.1": "%s; %s; %s" % (meta_ref, yelp_ref, google_ref),
         "C1.2": "%s; %s; %s; %s" % (home_url or "no readable website", meta_ref,
                                     yelp_ref, google_ref),
-        "C1.3": reviews_ref,
         "C1.4": "%s; %s; %s" % (meta_ref, yelp_ref, google_ref),
         "C2.1": area_ev["c21"].get("found_url") or c2_url,
         "C2.2": c2_url, "C2.3": c2_url, "C2.4": c2_url,
@@ -2321,7 +2284,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "G6.2": meta_ref,
         "G6.3": yelp.get("url") if yelp.get("accessible") else
                 (yelp.get("search") or "Yelp web search"),
-        "C3.2": "%s; bbb.org" % home_url,
+        "C3.2": bbb["profile_url"] or bbb["search_url"],
         "C3.3": insurance_url or pages_ref,
         "C4.2": c2_url or home_url,
         "C4.3": c2_url or home_url,
@@ -2731,7 +2694,7 @@ def validate(defs: Definitions) -> bool:
 
     Dummy (Example Heating, Final Rev 6 evidence, re-scored under Spec
     v2.14 points allocation v3): the figures in test_dummy_scoring.EXPECTED
-    (74/100, Grade A, 7 High, 20 passed Items, 51 rows, deterministic).
+    (see EXPECTED; 50 rows under v2.19, deterministic).
     Airtron (recorded 25 Oct 2026 evidence): the evidence-backed results
     reproduce (C1.1 Missing, C4.2 Not accessible; C3.2 Not checked). The
     two test files are also run as subprocesses so their own assertions
@@ -2770,7 +2733,7 @@ def validate(defs: Definitions) -> bool:
     want = dummy.EXPECTED
     if not (r1.grade == want["grade"] and r1.total_points == want["points"]
             and r1.high_issues == want["high"]
-            and r1.passed_items == want["passed"] and len(r1.rows) == 51
+            and r1.passed_items == want["passed"] and len(r1.rows) == 50
             and deterministic):
         print("DUMMY VALIDATION FAILED")
         ok = False
@@ -3199,9 +3162,6 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
     g2_pass = [s for s in summaries
                if any(r.get("item_id") == "C2.2" and r["result"] == "Pass"
                       for r in s["rows"] if r["row_type"] == "Item")]
-    c13_na = [s for s in summaries
-              if any(r["item_id"] == "C1.3" and _not_read(r["result"], r.get("evidence", ""))
-                     for r in s["rows"] if r["row_type"] == "Item")]
     lines.append("- **Yelp listing read for %d of %d firms** (browser page-text "
                  "service, or a Playwright rendered read where it is "
                  "unavailable; direct HTTP to yelp.com returns 403). The Yelp "
@@ -3211,8 +3171,8 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
                  "C1.1/C1.2." % (len(yelp_ok), len(summaries)))
     lines.append("- **Reviews read for %d of %d firms** (Birdeye profile, "
                  "republishing Google reviews, preferred; the firm's own "
-                 "reviews page as fallback). C1.3 is Not accessible for %d "
-                 "firms." % (len(reviews_ok), len(summaries), len(c13_na)))
+                 "reviews page as fallback), for the customer review analysis only "
+                 "(C1.3 retired in Spec v2.19)." % (len(reviews_ok), len(summaries)))
     lines.append("- **C2.2 passes for %d of %d firms** (first run: 0/19)."
                  % (len(g2_pass), len(summaries)))
     google_ok = [s for s in summaries
@@ -3309,11 +3269,9 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
     lines.append("")
     lines.append("## What could not be read (remaining systematic gaps)")
     lines.append("")
-    lines.append("- **BBB (C3.2 BBB accreditation and rating consistent "
-                 "with bbb.org, a Section 4 Ranking Suggestion, not "
-                 "scored):** bbb.org blocks automated reads in most cases, "
-                 "so a published BBB claim is recorded as Not checked "
-                 "(claim not independently read on bbb.org).")
+    lines.append("- **BBB (C3.2, a Section 4 Ranking Suggestion, not "
+                 "scored):** from Spec v2.19 bbb.org and BBB data are not "
+                 "read; C3.2 is Not checked and gives the BBB profile link.")
     lines.append("- **No headless-browser renderer is installed**, so the "
                  "rendered-page read of the two-method rule (Spec s.4.1.1) "
                  "is recorded as not attempted, not as a failure. A site "

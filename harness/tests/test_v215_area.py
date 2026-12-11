@@ -21,7 +21,7 @@ DEFS = load_audit_definitions()
 
 class TestAreaCap(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(SPEC_VERSION, "2.15")
+        self.assertEqual(SPEC_VERSION, "2.19")
 
     def test_a_on_points_capped_at_c(self):
         r = score_with_failures(["C2.1"])
@@ -33,8 +33,8 @@ class TestAreaCap(unittest.TestCase):
         self.assertIn("Grade capped at C: Area not confirmed", r.grade_cap_reason)
 
     def test_b_on_points_capped_at_c(self):
-        r = score_with_failures(["C2.1", "C1.1", "C1.2", "C3.1", "C4.2"])   # 100 - 7 - 7 - 7 - 7 - 6
-        self.assertEqual(r.total_points, 66)
+        r = score_with_failures(["C2.1", "C1.1", "C1.2", "C3.1", "C4.2"])   # 100 - 7 - 9 - 9 - 7 - 6 (v2.19)
+        self.assertEqual(r.total_points, 62)
         self.assertEqual(r.grade, "C")
         r = score_with_failures(["C2.1", "C1.1", "C1.2", "C3.1", "C4.2", "C4.5", "G6.1", "C2.2", "C2.3"])
         self.assertEqual(r.points_grade, "B")
