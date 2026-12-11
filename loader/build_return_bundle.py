@@ -29,6 +29,8 @@ AGENTS = {
     "openai-chatgpt": ("OpenAI", "ChatGPT", "CHATGPT"),
     "openai-api": ("OpenAI", "OpenAI API (web search)", "OPENAI-API"),
     "meta-api": ("Meta", "Meta Model API (web search)", "META-API"),
+    "google-gemini": ("Google", "Gemini", "GEMINI"),
+    "openai-dots": ("OpenAI", "ChatGPT dot", "DOTS"),
 }
 
 # Prompt v1 task wording. {town}, {zip} filled from the query_id.
