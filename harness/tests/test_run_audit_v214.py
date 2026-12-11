@@ -157,6 +157,8 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     data = json.load(open(audit_file))
     run = data["run"]
     assert run["spec_version"] == "2.19"
+    assert run["harness"].startswith("run_audit.py (Spec v2.19)")   # label follows the stamp
+    assert run["run_id"].endswith("-v219")
     assert run["no_readable_website"] is False and run["access_reason"] is None
     assert run["identity_not_confirmed"] is False
     assert run["service_type"] == "residential"

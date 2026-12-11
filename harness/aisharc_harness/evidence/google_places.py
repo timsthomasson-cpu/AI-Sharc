@@ -84,6 +84,28 @@ def maps_url(place_id: str) -> str:
     return "https://www.google.com/maps/place/?q=place_id:%s" % urllib.parse.quote(place_id, safe="")
 
 
+def site_domain(norm: Optional[str]) -> Optional[str]:
+    """The registrable part of a normalised website host for the place-ID
+    match (Spec v2.20 s.13): the last two labels of the host, so that
+    'houston.firm.com' and 'firm.com' compare equal. A shared host (Facebook,
+    Yelp, a site builder) keeps its host + path, never its domain alone."""
+    if not norm or "/" in norm:
+        return norm
+    if any(norm == h or norm.endswith("." + h) for h in _SHARED_HOSTS):
+        return norm
+    labels = norm.split(".")
+    return ".".join(labels[-2:]) if len(labels) > 2 else norm
+
+
+def phone_query(phone: Optional[str]) -> Optional[str]:
+    """A US phone number written the way Google shows it, '(713) 555-0100',
+    for the phone search (Spec v2.20 s.13); None if it is not ten digits."""
+    n = norm_phone(phone or "")
+    if not n or len(n) != 10 or not n.isdigit():
+        return None
+    return "(%s) %s-%s" % (n[:3], n[3:6], n[6:])
+
+
 def norm_website(url: Optional[str]) -> Optional[str]:
     """Normalised website for the place-ID match: host without 'www.', and
     for a shared host (Facebook, Yelp, a site builder) host + path."""
@@ -179,13 +201,13 @@ def classify_candidates(places: List[dict], firm_name: str, town: str,
     if not places:
         return {"outcome": "no results", "place_id": None, "matched": [], "by": None}
     ref_phones = {norm_phone(p) for p in (phones or [])} - {None}
-    ref_sites = {norm_website(w) for w in (websites or [])} - {None}
+    ref_sites = {site_domain(norm_website(w)) for w in (websites or [])} - {None}
     hits = []
     for p in places:
         by = []
         if ref_phones and _place_phone(p) in ref_phones:
             by.append("phone")
-        if ref_sites and norm_website(p.get("websiteUri")) in ref_sites:
+        if ref_sites and site_domain(norm_website(p.get("websiteUri"))) in ref_sites:
             by.append("website")
         if by:
             hits.append((p, by))
@@ -323,7 +345,51 @@ def read_google_listing(firm_name: str, town: str,
     ok, places, reason = text_search("%s, %s, TX" % (firm_name, town), key)
     if not ok:
         return _not_checked("%s; Google not checked" % reason, search)
-    return resolve(firm_name, town, places, phones, websites, key, search)
+    read = resolve(firm_name, town, places, phones, websites, key, search)
+    return _with_phone_search(read, firm_name, town, places, phones, websites, key)
+
+
+MAX_PHONE_SEARCHES = 2
+
+
+def _with_phone_search(read: "GoogleRead", firm_name: str, town: str,
+                       places: List[dict], phones, websites,
+                       key: Optional[str], searched=()) -> "GoogleRead":
+    """Spec v2.20 s.13 (proposed): when the name-and-town search finds no
+    single result matching the firm's phone or website — no result, no
+    match, or a name-only match — the firm's phone numbers are searched
+    too (at most MAX_PHONE_SEARCHES), and every result of both searches is
+    classified together under the same acceptance rule (a phone or website
+    match; several matches go to the review queue). Several matches from
+    the name search are not searched further: they stay in the review
+    queue."""
+    if read.found or not key or (read.review_queue or {}).get("reason") == \
+            "Google place ID: several matches":
+        return read
+    done = set(searched)
+    queries = []
+    for ph in phones or []:
+        q = phone_query(ph)
+        if q and q not in done and q not in queries:
+            queries.append(q)
+    queries = queries[:max(0, MAX_PHONE_SEARCHES - len(done))]
+    if not queries:
+        return read
+    pool = list(places)
+    seen = {p.get("id") for p in pool}
+    for q in queries:
+        ok, found, _reason = text_search(q, key)
+        done.add(q)
+        if not ok:
+            continue
+        for p in found:
+            if p.get("id") not in seen:
+                pool.append(p)
+                seen.add(p.get("id"))
+    search = read.search.split("; phone search")[0] + "; phone search: " + ", ".join(sorted(done))
+    out = resolve(firm_name, town, pool, phones, websites, key, search)
+    out._phone_searched = done
+    return out
 
 
 def resolve(firm_name: str, town: str, places: List[dict], phones, websites,
@@ -358,10 +424,20 @@ def reresolve(read: GoogleRead, firm_name: str, town: str, phones, websites) -> 
     """Re-classify a text search held in memory with more firm phones or
     websites (read from the website after the first classification). No new
     search is made; a place details call is made only on acceptance."""
-    if read.found or read.place_id_source == "recorded" or not read._candidates:
+    if read.found or read.place_id_source == "recorded":
         return read
-    return resolve(firm_name, town, read._candidates, phones, websites,
-                   api_key(), read.search)
+    key = api_key()
+    searched = getattr(read, "_phone_searched", set())
+    if read._candidates:
+        out = resolve(firm_name, town, read._candidates, phones, websites,
+                      key, read.search)
+        out._phone_searched = searched
+    elif read.status == "absent":
+        out = read
+    else:
+        return read   # not checked (API error or no key): nothing to re-classify
+    return _with_phone_search(out, firm_name, town, read._candidates, phones,
+                              websites, key, searched)
 
 
 def sanitise(text: str, read: Optional[GoogleRead], keep=()) -> str:
