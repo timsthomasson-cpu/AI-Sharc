@@ -1608,9 +1608,9 @@ def check_suggestion_listing_service_area(ev: Dict[str, Any], defs: Definitions)
 # readable website still gets them (Spec v2.21 s.9: S17).
 LISTING_SUGGESTION_IDS = ("facebook_pages",)
 
-FB_PHONE_FIX = ("Your Facebook page %s shows %s; your website shows %s. Use the "
+FB_PHONE_FIX = ("Your Facebook page%s shows %s; your website shows %s. Use the "
                 "same number on both.")
-FB_LINK_FIX = ("Link your Facebook page %s from your website, or merge or close it "
+FB_LINK_FIX = ("Link your Facebook page%s from your website, or merge or close it "
                "if it is a duplicate.")
 FB_LOCAL_FIX = ("Set up your Facebook page as a local business (category, address or "
                 "service area, phone and hours, with the same name and phone as your "
@@ -1657,11 +1657,20 @@ def check_suggestion_facebook_pages(ev: Dict[str, Any], defs: Definitions) -> Ro
         if u and _fb_key(u) not in {_fb_key(x) for x in links}:
             links.append(u)
     no_site = bool(lv.get("no_site"))
+    # A Meta place is the business record behind a Facebook page: when the
+    # place was found but its page link is not known, the page still exists
+    # (Spec v2.21 s.9; fixed 2026-12-12 — 242 such firms were told to set one up).
+    place_ref = ""
+    if not page and lv.get("meta_found"):
+        place_ref = ("your Facebook page (Meta place %s; page link not known)"
+                     % (lv.get("meta_place_id") or "found"))
     if not lv.get("meta_checked") and not page and not links:
         return _suggestion("facebook_pages", NOT_CHECKED,
                            "Not checked: the Meta place lookup has not checked this firm "
                            "and the website links to no Facebook page.", defs)
     listed = []
+    if place_ref:
+        listed.append(place_ref[5:])
     if page:
         listed.append("%s (%s)" % (page, "the firm's Meta place"
                                    if lv.get("page_source", "Meta place") == "Meta place"
@@ -1671,28 +1680,36 @@ def check_suggestion_facebook_pages(ev: Dict[str, Any], defs: Definitions) -> Ro
             listed.append("%s (linked from the website)" % u)
     fixes = []
     phone_ok = lv.get("meta_phone_match")
-    if page and phone_ok is False:
-        fixes.append(FB_PHONE_FIX % (page, lv.get("meta_phone") or "no phone",
+    if (page or place_ref) and phone_ok is False:
+        fixes.append(FB_PHONE_FIX % ((" " + page) if page else "", lv.get("meta_phone") or "no phone",
                                      ", ".join(lv.get("website_phones") or []) or
                                      "no phone"))
     if page and not links:
-        fixes.append(FB_LINK_FIX % page + (" (once the business has a website)"
+        fixes.append(FB_LINK_FIX % (" " + page) + (" (once the business has a website)"
                                            if no_site else ""))
     elif page and links:
         keys = {_fb_key(u) for u in links}
         pk = _fb_key(page)
         numeric = pk.isdigit() or any(k.isdigit() for k in keys)
         if pk not in keys and not numeric:
-            fixes.append(FB_LINK_FIX % page)
-    if not page and not links:
+            fixes.append(FB_LINK_FIX % (" " + page))
+    if place_ref and not links:
+        fixes.append(FB_LINK_FIX % "" + (" (once the business has a website)"
+                                         if no_site else ""))
+    elif not page and not links:
         fixes.append(FB_NONE_FIX)
-    elif lv.get("meta_checked") and not lv.get("meta_found"):
+    elif lv.get("meta_checked") and not lv.get("meta_found") and (page or links):
         fixes.append(FB_LOCAL_FIX)
     pages_text = ("Facebook pages found: %s." % "; ".join(listed)) if listed else \
         "No Facebook page found for the firm."
     if fixes:
         return _suggestion("facebook_pages", RECOMMENDATION,
                            "%s %s" % (pages_text, " ".join(fixes)), defs)
+    if not page and place_ref:
+        return _suggestion("facebook_pages", OBSERVED,
+                           pages_text + " The Meta place's phone matches the website; the "
+                           "website's Facebook link could not be compared with the place "
+                           "(its page link is not known).", defs)
     if not page:
         return _suggestion("facebook_pages", NOT_CHECKED,
                            "%s The Meta place lookup has not checked this firm, so the "

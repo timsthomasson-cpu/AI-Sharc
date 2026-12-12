@@ -2094,6 +2094,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
             web_phone_list.append(p)
     fb_ev = {"meta_checked": bool(listing) or g62.get("status") == "absent",
              "meta_found": bool(listing),
+             "meta_place_id": listing["place_id"] if listing else None,
              "meta_page_url": firm.get("facebook_page_url") or "",
              "page_source": "Meta place" if listing else "firm list",
              "meta_phone": listing["phone"] if listing else None,
