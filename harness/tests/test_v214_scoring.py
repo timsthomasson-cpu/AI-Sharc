@@ -680,6 +680,24 @@ class TestSuggestions(unittest.TestCase):
         self.assertEqual(row.result, "Recommendation")
         self.assertIn("Set up a Facebook Page", row.evidence)
 
+    def test_s17_meta_place_without_page_link_is_not_told_to_set_up_a_page(self):
+        # Fixed 2026-12-12: a Meta place is a Facebook page even when its link is not known.
+        row = self._fb(meta_page_url="", meta_place_id="1728299505126512", site_links=[])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertNotIn("Set up a Facebook Page", row.evidence)
+        self.assertIn("Link your Facebook page from your website", row.evidence)
+        self.assertIn("Meta place 1728299505126512", row.evidence)
+
+    def test_s17_meta_place_without_page_link_and_site_link(self):
+        row = self._fb(meta_page_url="", meta_place_id="1", site_links=["https://www.facebook.com/htowncooling/"])
+        self.assertEqual(row.result, "Observed")
+
+    def test_s17_meta_place_without_page_link_phone_differs(self):
+        row = self._fb(meta_page_url="", meta_place_id="1", meta_phone="+1 832-000-0000",
+                       meta_phone_match=False, site_links=["https://www.facebook.com/x/"])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("Your Facebook page shows +1 832-000-0000", row.evidence)
+
     def test_s17_not_checked(self):
         row = self._fb(meta_checked=False, meta_found=False, meta_page_url="",
                        meta_phone=None, meta_phone_match=None, site_links=[])
