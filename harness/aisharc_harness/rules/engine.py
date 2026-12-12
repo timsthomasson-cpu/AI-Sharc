@@ -628,11 +628,12 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
     pname = PLATFORM_NAMES[platform]
     status = (ev or {}).get("status") or "not_checked"
     if status == "not_checked":
+        searched = (" Searched: %s." % ev["search"]) if ev.get("search") else ""
         return _item(item_id, NOT_ACCESSIBLE,
                      "%s could not be checked: %s. The listing could not be "
-                     "checked; this is not a finding that it is missing."
+                     "checked; this is not a finding that it is missing.%s"
                      % (pname, ev.get("reason") or "no read of this platform "
-                        "in this audit"), defs)
+                        "in this audit", searched), defs)
     if status == "absent":
         return _item(item_id, MISSING,
                      "No %s listing found for the firm after the search set (%s)."
@@ -654,6 +655,16 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
     else:
         found_text = "%s listing %s (%s)" % (pname, listing.get("name") or "",
                                              ref or "no link recorded")
+    if failed == ["phone"] and item_id == "G6.1" and ev.get("website_match"):
+        # Spec v2.21 s.6.3 (Tim, 2026-12-12): the listing's name, category and
+        # website match and only the phone differs (often a tracking or
+        # second line): Pass with warning; C6.1 still counts the extra number.
+        return _item(item_id, PASS_WITH_WARNING,
+                     "%s matches the website's name, website and a Primary Business "
+                     "Category that fits the trade, but its phone is not one of the "
+                     "website's numbers%s. Use the same number on the listing and the "
+                     "website." % (found_text, (" — %s" % ev["mismatch"])
+                                   if ev.get("mismatch") else ""), defs)
     if failed:
         return _item(item_id, MISSING,
                      "%s found but does not match on: %s%s."

@@ -99,7 +99,12 @@ def test_scanners():
 def test_category_fits_trade_and_street_tie():
     assert run_audit.category_fits_trade(["Heating & Air Conditioning"], "HVAC") is True
     assert run_audit.category_fits_trade(["Contractor"], "Plumbing") is True
-    assert run_audit.category_fits_trade(["Plumbing Service"], "HVAC") is False
+    # Spec v2.21 (Tim, 2026-12-12): multi-trade listings that lead with plumbing
+    # or electrical fit HVAC; another trade alone still does not.
+    assert run_audit.category_fits_trade(["Plumbing Service"], "HVAC") is True
+    assert run_audit.category_fits_trade(["Electrician"], "HVAC") is True
+    assert run_audit.category_fits_trade(["Roofing Contractor Supply Store"], "HVAC") is True  # 'contractor'
+    assert run_audit.category_fits_trade(["Roofer"], "HVAC") is False
     assert run_audit.category_fits_trade([], "HVAC") is None
     assert run_audit._street_in_text("12 Main St, Coppell, TX", "Visit us at 12 Main Street")
     assert not run_audit._street_in_text("12 Main St", "Visit us at 120 Main Street")

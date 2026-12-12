@@ -1999,11 +1999,16 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     if not ref_phones and not use_site and firm.get("phone_recorded"):
         ref_phones = {norm_phone(firm["phone_recorded"])} - {None}
 
-    def _listing_match(cand_name, cand_phone, cand_cats, redact=False):
+    def _listing_match(cand_name, cand_phone, cand_cats, redact=False, alt_name=None):
         """redact=True (Google): the mismatch text names the field that
-        differs, never the listing's value (Spec s.4)."""
+        differs, never the listing's value (Spec s.4). alt_name (G6.1, Spec
+        v2.21): the firm's name on the firm list also counts as a match, so a
+        website title that is not the firm's name does not fail the listing."""
         name_ok = (norm_text(cand_name) == norm_text(ref_name)
                    if cand_name and ref_name else None)
+        if cand_name and alt_name and name_ok is not True and \
+                norm_text(cand_name) == norm_text(alt_name):
+            name_ok = True
         if not cand_phone:
             phone_ok = False
         elif ref_phones:
@@ -2038,7 +2043,14 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                "listing": {"place_id": google.place_id, "url": google.maps_url,
                            "checked_at": google.checked_at}}
         g61.update(_listing_match(gf.get("name"), gf.get("phone"),
-                                  gf.get("categories"), redact=True))
+                                  gf.get("categories"), redact=True,
+                                  alt_name=firm.get("name")))
+        # Spec v2.21 s.6.3: a phone-only difference is a warning when the
+        # listing's website is the firm's website (registrable domain).
+        own_site = (pages.get("home_url") if site_pages else None) or firm.get("website")
+        g_dom = GP.site_domain(GP.norm_website(gf.get("website")))
+        g61["website_match"] = bool(g_dom and own_site and
+                                    g_dom == GP.site_domain(GP.norm_website(own_site)))
     elif google.status == "absent":
         g61 = {"status": "absent", "search": google.search}
     else:
@@ -2426,8 +2438,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
 TRADE_NAMES = {"hvac": "HVAC", "plumbing": "Plumbing",
                "electrical": "Electrical", "roofing": "Roofing"}
 _TRADE_CATEGORY_WORDS = {
+    # Spec v2.21 s.6.3 (Tim, 2026-12-12): a firm on the HVAC list whose listing
+    # leads with plumbing or electrical (multi-trade firms) fits HVAC.
     "HVAC": ("heating", "air conditioning", "hvac", "cooling", "furnace",
-             "refrigeration"),
+             "refrigeration", "plumb", "electric"),
     "Plumbing": ("plumb", "water heater", "drain", "sewer"),
     "Electrical": ("electric",),
     "Roofing": ("roof",),
@@ -2669,6 +2683,12 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
             if (pages or {}).get(key):
                 own.add(pages[key])
         own.update(ap["url"] for ap in (pages or {}).get("area_pages") or [])
+        # The firm's own names (firm list, website) and the Meta place's name
+        # are not Google values: an equal Google name inside them is left as
+        # it is (Spec v2.21; "listing name differs from '[Google value not
+        # stored]'" and a Meta place named "[Google value not stored]").
+        own.update(v for v in (firm.get("name"), (pages or {}).get("site_name"),
+                               (listing or {}).get("name")) if v)
         for r in list(result.rows) + list(result.human_review):
             r.evidence = GP.sanitise(r.evidence, google, keep=own)
         notes = [GP.sanitise(n, google, keep=own) for n in notes]
@@ -2681,7 +2701,8 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         # The firm's own name and phone are the firm's data, not Yelp's: a Yelp
         # value inside them is left as it is (2026-12-09: "website: Round
         # Services LLC" was cut to "[Yelp value not stored] LLC").
-        own.update(v for v in (firm.get("name"), firm.get("phone_recorded")) if v)
+        own.update(v for v in (firm.get("name"), firm.get("phone_recorded"),
+                               (pages or {}).get("site_name"), (listing or {}).get("name")) if v)
         for r in list(result.rows) + list(result.human_review):
             r.evidence = sanitise_yelp(r.evidence, yapi, keep=own)
         notes = [sanitise_yelp(n, yapi, keep=own) for n in notes]

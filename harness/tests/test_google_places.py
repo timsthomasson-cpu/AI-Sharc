@@ -257,8 +257,10 @@ def _no_hours(scan):
 
 
 def test_google_phone_differs_fails_without_writing_it(monkeypatch):
+    # Spec v2.21: the listing's website is someone else's, so a phone difference fails G6.1.
     _patch(monkeypatch)
-    _mock_places(monkeypatch, details=_place(phone="(555) 555-7777"))
+    _mock_places(monkeypatch, details=_place(phone="(555) 555-7777",
+                                             websiteUri="https://other-firm.test/"))
     firm = dict(FIRM, google_place_id=PLACE_ID)
     evidence, *_ = run_audit.build_evidence(firm, {}, "2026-11-28")
     result = score_audit(firm["name"], run_audit.QUERY, run_audit.TOWN_ZIP, "2026-11-28", evidence, DEFS)
@@ -267,6 +269,36 @@ def test_google_phone_differs_fails_without_writing_it(monkeypatch):
     assert it["C6.1"].result == "Missing"
     for r in result.rows:
         assert "7777" not in r.evidence and "555-7777" not in r.evidence
+
+
+def test_google_phone_only_differs_is_a_warning(monkeypatch):
+    # Spec v2.21 s.6.3 (Tim, 2026-12-12): name, category and website match, only the phone differs.
+    _patch(monkeypatch)
+    _mock_places(monkeypatch, details=_place(phone="(555) 555-7777"))
+    firm = dict(FIRM, google_place_id=PLACE_ID)
+    evidence, *_ = run_audit.build_evidence(firm, {}, "2026-11-28")
+    result = score_audit(firm["name"], run_audit.QUERY, run_audit.TOWN_ZIP, "2026-11-28", evidence, DEFS)
+    it = _items(result)
+    assert it["G6.1"].result == "Pass with warning" and "Use the same number" in it["G6.1"].evidence
+    assert it["G6.1"].points == 1
+    assert it["C6.1"].result == "Missing"
+    for r in result.rows:
+        assert "7777" not in r.evidence and "555-7777" not in r.evidence
+
+
+def test_several_matches_tie_break_on_phone_and_website():
+    a = {"id": "A", "displayName": {"text": "X"}, "nationalPhoneNumber": "(555) 555-0100",
+         "websiteUri": "https://www.example-heating.test/"}
+    b = {"id": "B", "displayName": {"text": "X"}, "nationalPhoneNumber": "(555) 555-0100",
+         "websiteUri": "https://elsewhere.test/"}
+    c = {"id": "C", "displayName": {"text": "X"}, "nationalPhoneNumber": "(555) 555-0999",
+         "websiteUri": "https://www.example-heating.test/"}
+    out = GP.classify_candidates([a, b, c], "X", "Houston", ["(555) 555-0100"],
+                                 ["https://example-heating.test"])
+    assert out["outcome"] == "accepted" and out["place_id"] == "A"
+    out = GP.classify_candidates([b, c], "X", "Houston", ["(555) 555-0100"],
+                                 ["https://example-heating.test"])
+    assert out["outcome"] == "several matches"
 
 
 def test_without_key_google_items_stay_not_confirmed(monkeypatch):
@@ -305,3 +337,15 @@ def test_google_closed_status(monkeypatch):
     run_audit._GOOGLE_READS.clear()
     _mock_places(monkeypatch, details=_place())
     assert run_audit.closure_check(firm) is None
+
+
+def test_google_name_matches_firm_list_name_when_site_title_differs(monkeypatch):
+    # Spec v2.21 s.6.3 (Tim, 2026-12-12): the firm list's name also counts for G6.1.
+    _patch(monkeypatch)
+    _mock_places(monkeypatch, details=_place())
+    monkeypatch.setattr(run_audit, "site_name_from_html",
+                        lambda html, url, firm_name: ("Best AC Deals Houston", "title"))
+    firm = dict(FIRM, google_place_id=PLACE_ID)
+    evidence, *_ = run_audit.build_evidence(firm, {}, "2026-11-28")
+    result = score_audit(firm["name"], run_audit.QUERY, run_audit.TOWN_ZIP, "2026-11-28", evidence, DEFS)
+    assert _items(result)["G6.1"].result == "Pass"
