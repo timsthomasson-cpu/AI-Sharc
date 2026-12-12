@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""AI Sharc harness — full audit runner (Spec v2.19).
+"""AI Sharc harness — full audit runner (Spec v2.21).
 
-Bridges the evidence fetchers to the rules engine for all 50 rows per firm
-(Spec v2.19 s.13: 7 Category results, 26 Items, 17 Ranking Suggestions —
-S1 to S16 and C3.2 BBB accreditation and rating consistent with bbb.org).
-New audits record spec_version '2.19'. v2.19: C1.3 retired, C1.1 and C1.2
+Bridges the evidence fetchers to the rules engine for all 51 rows per firm
+(Spec v2.21 s.13: 7 Category results, 26 Items, 18 Ranking Suggestions —
+S1 to S17 and C3.2 BBB accreditation and rating consistent with bbb.org).
+New audits record spec_version '2.21'. v2.21: S17 Facebook pages (the Meta
+place's page and the website's Facebook links, listed with fixes). v2.19: C1.3 retired, C1.1 and C1.2
 9 points; bbb.org is not read and C3.2 carries the BBB profile link. v2.15: C2.1 counts the town and ZIP
 on any page read, including service-area, location and ZIP-list pages found
 from the homepage (find_area_pages); a firm failing C2.1 is capped at C and
@@ -284,7 +285,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION in ("2.14", "2.15", "2.19") and (
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -292,7 +293,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION in ("2.14", "2.15", "2.19"):
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
@@ -1009,6 +1010,43 @@ def _page_html(fetch: dict) -> str | None:
     if rendered is not None and rendered.accessible and rendered.exact:
         return rendered.exact
     return None
+
+
+# Facebook page links on the website (Spec v2.21 s.9, S17): page links only,
+# not share buttons, plugins, login, groups, events or posts' own paths.
+_FB_SKIP = {"sharer", "sharer.php", "share", "share.php", "plugins", "dialog", "tr",
+            "login", "login.php", "groups", "events", "hashtag", "policies", "help",
+            "privacy", "legal", "watch", "photo.php", "permalink.php", "story.php",
+            "home.php", "pages", "business", "ads", "settings", "marketplace", ""}
+
+
+def facebook_links(html: str | None) -> list:
+    """facebook.com page links in a page's HTML (href and content attributes),
+    as https://www.facebook.com/<name>/ (or profile.php?id=N / people/<name>/N),
+    in the order first seen, without duplicates."""
+    out = []
+    if not html:
+        return out
+    for raw in re.findall(r'(?:href|content)=["\']((?:https?:)?//(?:www\.|m\.|web\.|business\.)?'
+                          r'facebook\.com/[^"\'\s<>]+)["\']', html, re.I):
+        u = re.sub(r"^(?:https?:)?//(?:www\.|m\.|web\.|business\.)?facebook\.com/", "",
+                   raw.strip(), flags=re.I)
+        u = u.replace("&amp;", "&")
+        m = re.match(r"profile\.php\?id=(\d+)", u, re.I)
+        if m:
+            link = "https://www.facebook.com/profile.php?id=%s" % m.group(1)
+        else:
+            m = re.match(r"(?:pg/)?people/([^/?#]+)/(\d+)", u, re.I)
+            if m:
+                link = "https://www.facebook.com/people/%s/%s/" % (m.group(1), m.group(2))
+            else:
+                first = re.split(r"[/?#]", u)[0]
+                if first.lower() in _FB_SKIP or not re.match(r"^[A-Za-z0-9.\-]+$", first):
+                    continue
+                link = "https://www.facebook.com/%s/" % first
+        if link.lower() not in {x.lower() for x in out}:
+            out.append(link)
+    return out
 
 
 def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
@@ -2030,6 +2068,27 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         g62 = {"status": "not_checked",
                "reason": "no Meta place ID, and the Meta place feed for the "
                "area has not been checked for this firm"}
+    # S17 Facebook pages (Spec v2.21 s.9): the Meta place's page and the
+    # Facebook page links on the website pages read; pages are listed, not read.
+    site_fb = []
+    if site_pages:
+        for key in ("home_html", "service_html", "c2_html"):
+            for u in facebook_links(pages.get(key)):
+                if u.lower() not in {x.lower() for x in site_fb}:
+                    site_fb.append(u)
+    web_phone_list = []
+    for p in website_phones:
+        if norm_phone(p) and norm_phone(p) not in {norm_phone(x) for x in web_phone_list}:
+            web_phone_list.append(p)
+    fb_ev = {"meta_checked": bool(listing) or g62.get("status") == "absent",
+             "meta_found": bool(listing),
+             "meta_page_url": firm.get("facebook_page_url") or "",
+             "page_source": "Meta place" if listing else "firm list",
+             "meta_phone": listing["phone"] if listing else None,
+             "meta_phone_match": g62.get("phone_match") if listing else None,
+             "website_phones": web_phone_list,
+             "site_links": site_fb,
+             "no_site": not site_pages}
     # G6.3 Yelp: web search (google_yelp.fetch_yelp platform_status).
     if yelp.get("accessible"):
         g63 = {"status": "found",
@@ -2295,6 +2354,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "area_structured_data": area_ev["s15"],
         # S16: no listing source the audit reads shows a service area yet.
         "listing_service_area": {},
+        # S17 Facebook pages (Spec v2.21 s.9, Tim 2026-12-12).
+        "facebook_pages": fb_ev,
     }
 
     website_ev["closed_flag"] = closed_flag
@@ -2356,6 +2417,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "location_page": area_ev["s14"].get("url") or "; ".join(area_ev["c21"].get("pages_read", [])),
         "area_structured_data": area_ev["s15"].get("source", ""),
         "listing_service_area": "",
+        "facebook_pages": "; ".join(([firm["facebook_page_url"]] if firm.get("facebook_page_url") else [])
+                                    + [u for u in site_fb if u != firm.get("facebook_page_url")]) or meta_ref,
     }
     return evidence, source_map, notes, pages, listing, gy
 
@@ -2735,7 +2798,7 @@ def validate(defs: Definitions) -> bool:
 
     Dummy (Example Heating, Final Rev 6 evidence, re-scored under Spec
     v2.14 points allocation v3): the figures in test_dummy_scoring.EXPECTED
-    (see EXPECTED; 50 rows under v2.19, deterministic).
+    (see EXPECTED; 51 rows under v2.21, deterministic).
     Airtron (recorded 25 Oct 2026 evidence): the evidence-backed results
     reproduce (C1.1 Missing, C4.2 Not accessible; C3.2 Not checked). The
     two test files are also run as subprocesses so their own assertions
@@ -2774,7 +2837,7 @@ def validate(defs: Definitions) -> bool:
     want = dummy.EXPECTED
     if not (r1.grade == want["grade"] and r1.total_points == want["points"]
             and r1.high_issues == want["high"]
-            and r1.passed_items == want["passed"] and len(r1.rows) == 50
+            and r1.passed_items == want["passed"] and len(r1.rows) == 51
             and deterministic):
         print("DUMMY VALIDATION FAILED")
         ok = False

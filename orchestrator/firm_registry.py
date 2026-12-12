@@ -56,13 +56,17 @@ def query_context(cur, query_id):
 
 
 def build_registry(rows, ctx):
-    """rows: (firm_id, name, website_url, meta_place_id, unique_primary_phone, address, trade) tuples."""
+    """rows: (firm_id, name, website_url, meta_place_id, unique_primary_phone, address, trade
+    [, facebook_page_url]) tuples (the Facebook page link from Spec v2.21, S17)."""
     firms = []
-    for firm_id, name, website, place_id, phone, address, trade in rows:
+    for row in rows:
+        firm_id, name, website, place_id, phone, address, trade = row[:7]
+        fb = row[7] if len(row) > 7 else None
         firms.append({
             "firm_id": firm_id, "name": name, "website": website, "meta_place_id": place_id,
             "phone_recorded": phone, "address": address, "trade": trade or ctx["trade"],
             "town": ctx["town"], "town_zip": ctx["zip"], "first_task": ctx["task"],
+            "facebook_page_url": fb,
         })
     return {"firms": firms, "query": ctx}
 
@@ -136,7 +140,8 @@ def main():
     from db import connect
     with connect() as con, con.cursor() as cur:
         ctx = query_context(cur, args.query_id)
-        cols = "f.firm_id, f.name, f.website_url, f.meta_place_id, f.unique_primary_phone, f.address, f.trade"
+        cols = ("f.firm_id, f.name, f.website_url, f.meta_place_id, f.unique_primary_phone, f.address, f.trade, "
+                "f.facebook_page_url")
         if args.firm_ids:
             ids = [x.strip() for x in args.firm_ids.split(",") if x.strip()]
             cur.execute("select %s from firms f where f.firm_id = any(%%s) order by f.firm_id" % cols, (ids,))
