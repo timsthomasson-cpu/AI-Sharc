@@ -4,7 +4,7 @@ import os
 
 # Flow host (Railway) — where the dynamic Get-Audited flow lives. Pages serves the
 # marketing shell; the form + card viewer live on the app subdomain. One line to change.
-FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://aisharc.com")
+FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://app.aisharc.com")
 
 # Tim's decision (2026-11-12): 3 months included. Note: $99 / 3 = $33/mo equivalent —
 # higher than the $25 intro rate, so the "matches the intro" story no longer applies.

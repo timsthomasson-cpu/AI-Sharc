@@ -4,7 +4,7 @@
 import os
 
 # Flow host (Railway): the dynamic subscribe flow lives here; Pages serves the shell.
-FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://aisharc.com")
+FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://app.aisharc.com")
 
 SUBSCRIBE_LINK = (f'<p class="note">Get The Digest by email &mdash; one sourced article a week. '
                   f'<a href="{FLOW_ORIGIN}/digest/index.html#subscribe">Subscribe here</a>.</p>')
