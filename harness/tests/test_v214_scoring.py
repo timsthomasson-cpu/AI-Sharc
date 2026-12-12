@@ -1,6 +1,6 @@
 """Spec v2.14 engine tests, run on the v2.19 engine: points allocation v4
 (v2.19: C1.3 retired, C1.1 and C1.2 9 points), bands, no Grade F, the No
-readable website and identity-not-confirmed caps, 50 rows from v2.19 (51
+readable website and identity-not-confirmed caps, 51 rows from v2.21 (50 under v2.19, 51
 under v2.15, 48 under v2.14). The v2.15 area cap and S14-S16 are
 tested in test_v215_area.py.
 
@@ -9,7 +9,7 @@ A 65+ / B 50-64 / C 30-49 / D below-30 bands; no F anywhere; the No
 readable website rule (website-only Items fail, listing Items scored,
 grade D, flag, firm-side reasons incl. BLOCKED / JS-ONLY only when both
 methods fail); AI Sharc-side reasons unverified (no grade); identity not
-confirmed caps at D; 50 rows (7/26/17) with S1-S16 and C3.2; C1.1 zero
+confirmed caps at D; 51 rows (7/26/18) with S1-S17 and C3.2; C1.1 zero
 reviews Missing; C1.2 needs two figures; C1.4 review volume per platform;
 G6.1-G6.3 per platform; C3.3, C4.5, C4.6 statement checks; S7-S13.
 
@@ -123,6 +123,13 @@ def all_pass_evidence() -> dict:
             "area_structured_data": {"accessible": True, "found": "75019",
                                      "where": "areaServed on https://example.com/"},
             "listing_service_area": {},
+            "facebook_pages": {"meta_checked": True, "meta_found": True,
+                               "meta_page_url": "https://www.facebook.com/examplehvac/",
+                               "page_source": "Meta place", "meta_phone": "+1 972-555-0100",
+                               "meta_phone_match": True,
+                               "website_phones": ["(972) 555-0100"],
+                               "site_links": ["https://www.facebook.com/ExampleHVAC/"],
+                               "no_site": False},
         },
         "identity": {"website_name": "Example Heating",
                      "listing_names": {"meta": "Example Heating"},
@@ -251,7 +258,7 @@ class TestAllocation(unittest.TestCase):
         self.assertEqual(r.grade, "A")
         self.assertEqual(r.passed_items, 26)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.19")
+        self.assertEqual(r.spec_version, "2.21")
         self.assertEqual(r.flags, [])
 
 
@@ -285,20 +292,20 @@ class TestBands(unittest.TestCase):
 
 
 class TestRows(unittest.TestCase):
-    def test_50_rows(self):
+    def test_51_rows(self):
         r = score_with_failures(())
-        self.assertEqual(len(r.rows), 50)
+        self.assertEqual(len(r.rows), 51)
         types = [x.row_type for x in r.rows]
         self.assertEqual(types.count("Category result"), 7)
         self.assertEqual(types.count("Item"), 26)
-        self.assertEqual(types.count("Ranking Suggestion"), 17)
+        self.assertEqual(types.count("Ranking Suggestion"), 18)
         self.assertEqual(types.count("Gate"), 0)
         self.assertEqual([x.item_id for x in r.rows if x.row_type == "Item"],
                          list(ITEM_ORDER))
-        self.assertEqual([x.seq for x in r.rows], list(range(1, 51)))
+        self.assertEqual([x.seq for x in r.rows], list(range(1, 52)))
         sugg = [x for x in r.rows if x.row_type == "Ranking Suggestion"]
-        self.assertEqual([x.code for x in sugg[:16]],
-                         ["S%d" % n for n in range(1, 17)])
+        self.assertEqual([x.code for x in sugg[:17]],
+                         ["S%d" % n for n in range(1, 18)])
         self.assertEqual(sugg[-1].item_id, "C3.2")
         self.assertEqual(sugg[-1].label,
                          "C3.2 BBB accreditation and rating consistent with bbb.org")
@@ -331,7 +338,7 @@ class TestWebsiteAccess(unittest.TestCase):
         self.assertEqual(r.grade, "D")
         self.assertIn("No readable website", r.flags)
         self.assertFalse(r.unverified)
-        self.assertEqual(len(r.rows), 50)
+        self.assertEqual(len(r.rows), 51)
         by = items(r)
         for iid in WEBSITE_ONLY_ITEMS:
             self.assertEqual(by[iid].result, "Not accessible", iid)
@@ -342,7 +349,8 @@ class TestWebsiteAccess(unittest.TestCase):
         self.assertEqual(r.total_points, 47)
         self.assertEqual(r.points_grade, "C")   # the cap matters
         for x in r.rows:
-            if x.row_type == "Ranking Suggestion":
+            # S17 Facebook pages is decided from listings, so it is kept (v2.21).
+            if x.row_type == "Ranking Suggestion" and x.lever_id != "facebook_pages":
                 self.assertEqual(x.result, "Not checked")
 
     def test_firm_side_reasons_flag(self):
@@ -394,7 +402,7 @@ class TestWebsiteAccess(unittest.TestCase):
             self.assertTrue(r.unverified)
             self.assertEqual(r.unverified_reason, reason)
             self.assertEqual(r.total_points, 0)
-            self.assertEqual(len(r.rows), 50)
+            self.assertEqual(len(r.rows), 51)
             self.assertIsNone(r.access_reason)
 
     def test_unknown_reason_both_failed_is_unverified(self):
@@ -624,6 +632,70 @@ class TestSuggestions(unittest.TestCase):
         self.assertEqual(got.pop("listing_service_area"), "Not checked")
         self.assertEqual(got.pop("C3.2"), "Not checked")   # v2.19: BBB not read
         self.assertEqual(set(got.values()), {"Observed"})
+
+    # S17 Facebook pages (Spec v2.21 s.9, Tim 2026-12-12)
+    def _fb(self, **kw):
+        base = {"meta_checked": True, "meta_found": True,
+                "meta_page_url": "https://www.facebook.com/109479281336447",
+                "page_source": "Meta place", "meta_phone": "+1 713-598-2737",
+                "meta_phone_match": True, "website_phones": ["(713) 598-2737"],
+                "site_links": [], "no_site": False}
+        base.update(kw)
+        return self._s("facebook_pages", base)
+
+    def test_s17_observed_linked_and_phone_matches(self):
+        row = self._fb(site_links=["https://www.facebook.com/profile.php?id=109479281336447"])
+        self.assertEqual(row.result, "Observed")
+        self.assertEqual(row.code, "S17")
+        self.assertIn("phone matches", row.evidence)
+
+    def test_s17_phone_differs(self):
+        row = self._fb(meta_phone="+1 832-617-0866", meta_phone_match=False,
+                       site_links=["https://www.facebook.com/109479281336447/"])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("shows +1 832-617-0866; your website shows (713) 598-2737", row.evidence)
+
+    def test_s17_page_not_linked(self):
+        row = self._fb(site_links=[])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("Link your Facebook page https://www.facebook.com/109479281336447", row.evidence)
+
+    def test_s17_two_named_pages_differ(self):
+        row = self._fb(meta_page_url="https://www.facebook.com/A1PlusEPA", page_source="firm list",
+                       meta_found=False, meta_phone=None, meta_phone_match=None,
+                       site_links=["https://www.facebook.com/A1PlusElectricaltx/"])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("A1PlusElectricaltx/ (linked from the website)", row.evidence)
+        self.assertIn("(on the firm list)", row.evidence)
+        self.assertIn("as a local business", row.evidence)
+
+    def test_s17_number_and_name_forms_not_called_unlinked(self):
+        row = self._fb(site_links=["https://www.facebook.com/75degreeac/"])
+        self.assertEqual(row.result, "Observed")
+        self.assertIn("different link forms", row.evidence)
+
+    def test_s17_no_page(self):
+        row = self._fb(meta_found=False, meta_page_url="", meta_phone=None,
+                       meta_phone_match=None, site_links=[])
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("Set up a Facebook Page", row.evidence)
+
+    def test_s17_not_checked(self):
+        row = self._fb(meta_checked=False, meta_found=False, meta_page_url="",
+                       meta_phone=None, meta_phone_match=None, site_links=[])
+        self.assertEqual(row.result, "Not checked")
+
+    def test_s17_kept_for_no_readable_website(self):
+        ev = all_pass_evidence()
+        ev["website"] = dict(ev["website"], accessible=False, reason="NO-WEBSITE")
+        ev["levers"]["facebook_pages"] = {
+            "meta_checked": True, "meta_found": True,
+            "meta_page_url": "https://www.facebook.com/109479281336447",
+            "meta_phone": "+1 713-598-2737", "meta_phone_match": True,
+            "website_phones": [], "site_links": [], "no_site": True}
+        row = suggestions(score(ev))["facebook_pages"]
+        self.assertEqual(row.result, "Recommendation")
+        self.assertIn("once the business has a website", row.evidence)
 
     def test_s9_not_checked(self):
         self.assertEqual(self._s("bing_apple_maps", {}).result, "Not checked")

@@ -21,7 +21,7 @@ DEFS = load_audit_definitions()
 
 class TestAreaCap(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(SPEC_VERSION, "2.19")
+        self.assertEqual(SPEC_VERSION, "2.21")
 
     def test_a_on_points_capped_at_c(self):
         r = score_with_failures(["C2.1"])

@@ -1,7 +1,7 @@
 """Spec v2.14 runner tests: the text scanners, website-access evidence,
 listing category fit, build_evidence end to end on faked fetchers (no
 network), the audit-data.json run block, and the harness output accepted
-by loader/build_bundle.py (50 rows, 7/26/17, from v2.19)."""
+by loader/build_bundle.py (51 rows, 7/26/18, from v2.21)."""
 import json
 import os
 import sys
@@ -99,7 +99,12 @@ def test_scanners():
 def test_category_fits_trade_and_street_tie():
     assert run_audit.category_fits_trade(["Heating & Air Conditioning"], "HVAC") is True
     assert run_audit.category_fits_trade(["Contractor"], "Plumbing") is True
-    assert run_audit.category_fits_trade(["Plumbing Service"], "HVAC") is False
+    # Spec v2.21 (Tim, 2026-12-12): multi-trade listings that lead with plumbing
+    # or electrical fit HVAC; another trade alone still does not.
+    assert run_audit.category_fits_trade(["Plumbing Service"], "HVAC") is True
+    assert run_audit.category_fits_trade(["Electrician"], "HVAC") is True
+    assert run_audit.category_fits_trade(["Roofing Contractor Supply Store"], "HVAC") is True  # 'contractor'
+    assert run_audit.category_fits_trade(["Roofer"], "HVAC") is False
     assert run_audit.category_fits_trade([], "HVAC") is None
     assert run_audit._street_in_text("12 Main St, Coppell, TX", "Visit us at 12 Main Street")
     assert not run_audit._street_in_text("12 Main St", "Visit us at 120 Main Street")
@@ -130,7 +135,7 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     result = score_audit(FIRM["name"], run_audit.QUERY, run_audit.TOWN_ZIP, "2026-11-28",
                          evidence, DEFS)
     it = _items(result)
-    assert len(result.rows) == 50
+    assert len(result.rows) == 51
     assert it["C3.3"].result == "Pass"
     assert it["C4.5"].result == "Pass"
     assert it["C4.6"].result == "Pass", it["C4.6"].evidence
@@ -156,13 +161,13 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     audit_file = run_audit.find_output_file(str(out_dir), "audit-data")
     data = json.load(open(audit_file))
     run = data["run"]
-    assert run["spec_version"] == "2.19"
-    assert run["harness"].startswith("run_audit.py (Spec v2.19)")   # label follows the stamp
-    assert run["run_id"].endswith("-v219")
+    assert run["spec_version"] == "2.21"
+    assert run["harness"].startswith("run_audit.py (Spec v2.21)")   # label follows the stamp
+    assert run["run_id"].endswith("-v221")
     assert run["no_readable_website"] is False and run["access_reason"] is None
     assert run["identity_not_confirmed"] is False
     assert run["service_type"] == "residential"
-    assert len(data["rows"]) == 50
+    assert len(data["rows"]) == 51
     assert [r["Item"] for r in data["rows"] if r["Row type"] == "Ranking Suggestion"][-1] \
         == "C3.2 BBB accreditation and rating consistent with bbb.org"
     import build_bundle

@@ -1,10 +1,11 @@
-"""AI Sharc rules engine — Spec v2.19 (100-point model, points allocation v4).
+"""AI Sharc rules engine — Spec v2.21 (100-point model, points allocation v4).
 
-Implements the scored audit (26 scored Items in 7 Categories) and the 17
-Ranking Suggestions, as defined in the Audit Specification v2.19 (decided
-by Tim 2026-12-11). New audits are stamped spec_version '2.19' with 50
-rows: 7 Category results + 26 Items + 17 Ranking Suggestions (no Gate
-rows; Spec s.13). v2.19 over v2.15: C1.3 retired, C1.1 and C1.2 9 points
+Implements the scored audit (26 scored Items in 7 Categories) and the 18
+Ranking Suggestions, as defined in the Audit Specification v2.21 (decided
+by Tim 2026-12-12). New audits are stamped spec_version '2.21' with 51
+rows: 7 Category results + 26 Items + 18 Ranking Suggestions (no Gate
+rows; Spec s.13). v2.21 over v2.19: S17 Facebook pages (s.9); no point
+change. v2.19 over v2.15: C1.3 retired, C1.1 and C1.2 9 points
 each (s.6.1); bbb.org is not read, C3.2 is Not checked with the BBB
 profile suggestion and link (s.6.3). v2.15 over v2.14: C2.1 passes on any page read
 (s.6.2); a firm failing C2.1 is graded no higher than C, flag Area not
@@ -13,8 +14,8 @@ confirmed (s.8); S14-S16 (s.9).
 CONTROLLED VOCABULARY (Spec s.7; enforced by the audit DB CHECK constraint):
   Item:               Pass, Pass with warning, Missing, Conflict, Not accessible
   Category result:    points earned out of points available ("13 of 22 points")
-  Ranking Suggestion: Observed, Recommendation, Not checked for the sixteen
-      Section 6 factors S1-S16; Complete, Suggested, Not checked for the
+  Ranking Suggestion: Observed, Recommendation, Not checked for the seventeen
+      Section 6 factors S1-S17; Complete, Suggested, Not checked for the
       Section 4 suggestion C3.2 BBB accreditation and rating consistent with
       bbb.org (Spec s.4.3 rule 8). C4.1 six-line warranty card is withdrawn
       in v2.14 (C4.6 tests warranty; its other lines are S13) and its code
@@ -59,7 +60,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.19"
+SPEC_VERSION = "2.21"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -91,10 +92,10 @@ CAPPED_GRADE = "D"
 AREA_CAPPED_GRADE = "C"
 
 # Audit Data row counts (Spec s.13).
-ROWS_TOTAL = 50
+ROWS_TOTAL = 51
 CATEGORY_ROWS = 7
 ITEM_ROWS = 26
-SUGGESTION_ROWS = 17
+SUGGESTION_ROWS = 18
 
 
 def grade_from_points(total: int) -> str:
@@ -251,7 +252,7 @@ def _redacted(platform: str, v: Optional[Dict[str, Any]] = None) -> bool:
 def _not_stored(platform: str) -> str:
     return YELP_NOT_STORED if platform == "yelp" else GOOGLE_NOT_STORED
 
-# The sixteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
+# The seventeen Section 6 Ranking Suggestions (Spec s.9): id -> code.
 SUGGESTION_CODES: Dict[str, str] = {
     "booking_route": "S1",
     "availability": "S2",
@@ -269,6 +270,7 @@ SUGGESTION_CODES: Dict[str, str] = {
     "location_page": "S14",
     "area_structured_data": "S15",
     "listing_service_area": "S16",
+    "facebook_pages": "S17",
 }
 SUGGESTION_IDS = tuple(SUGGESTION_CODES)
 LEVER_IDS = SUGGESTION_IDS  # v1.22 alias
@@ -290,6 +292,7 @@ SUGGESTION_LABELS: Dict[str, str] = {
     "location_page": "Location page for the searched area",
     "area_structured_data": "Service area in structured data and llms.txt",
     "listing_service_area": "Listings show the same service area",
+    "facebook_pages": "Facebook pages",
 }
 
 # The Section 4 Ranking Suggestion (Spec s.6.3): C3.2 only from v2.14.
@@ -625,11 +628,12 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
     pname = PLATFORM_NAMES[platform]
     status = (ev or {}).get("status") or "not_checked"
     if status == "not_checked":
+        searched = (" Searched: %s." % ev["search"]) if ev.get("search") else ""
         return _item(item_id, NOT_ACCESSIBLE,
                      "%s could not be checked: %s. The listing could not be "
-                     "checked; this is not a finding that it is missing."
+                     "checked; this is not a finding that it is missing.%s"
                      % (pname, ev.get("reason") or "no read of this platform "
-                        "in this audit"), defs)
+                        "in this audit", searched), defs)
     if status == "absent":
         return _item(item_id, MISSING,
                      "No %s listing found for the firm after the search set (%s)."
@@ -651,6 +655,16 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
     else:
         found_text = "%s listing %s (%s)" % (pname, listing.get("name") or "",
                                              ref or "no link recorded")
+    if failed == ["phone"] and item_id == "G6.1" and ev.get("website_match"):
+        # Spec v2.21 s.6.3 (Tim, 2026-12-12): the listing's name, category and
+        # website match and only the phone differs (often a tracking or
+        # second line): Pass with warning; C6.1 still counts the extra number.
+        return _item(item_id, PASS_WITH_WARNING,
+                     "%s matches the website's name, website and a Primary Business "
+                     "Category that fits the trade, but its phone is not one of the "
+                     "website's numbers%s. Use the same number on the listing and the "
+                     "website." % (found_text, (" — %s" % ev["mismatch"])
+                                   if ev.get("mismatch") else ""), defs)
     if failed:
         return _item(item_id, MISSING,
                      "%s found but does not match on: %s%s."
@@ -1590,6 +1604,113 @@ def check_suggestion_listing_service_area(ev: Dict[str, Any], defs: Definitions)
                        "area yet (Spec v2.15 s.4.3 rule 8).", defs)
 
 
+# Section 6 suggestions that are decided from listings, so a firm with no
+# readable website still gets them (Spec v2.21 s.9: S17).
+LISTING_SUGGESTION_IDS = ("facebook_pages",)
+
+FB_PHONE_FIX = ("Your Facebook page %s shows %s; your website shows %s. Use the "
+                "same number on both.")
+FB_LINK_FIX = ("Link your Facebook page %s from your website, or merge or close it "
+               "if it is a duplicate.")
+FB_LOCAL_FIX = ("Set up your Facebook page as a local business (category, address or "
+                "service area, phone and hours, with the same name and phone as your "
+                "website) so Meta's place search can find it.")
+FB_NONE_FIX = ("Set up a Facebook Page for the business as a local business, with "
+               "the same name and phone as your website, and link it from your website.")
+
+
+def _fb_key(url: str) -> str:
+    """facebook.com/<name or number> -> the lower-case first path part, for
+    comparing two links (profile.php?id=N -> N; people/<name>/<N> -> N)."""
+    u = re.sub(r"^https?://", "", (url or "").strip().lower())
+    u = re.sub(r"^(www\.|m\.|web\.|business\.)", "", u)
+    u = re.sub(r"^facebook\.com/", "", u)
+    m = re.match(r"profile\.php\?id=(\d+)", u)
+    if m:
+        return m.group(1)
+    m = re.match(r"(?:pg/)?people/[^/]+/(\d+)", u)
+    if m:
+        return m.group(1)
+    return re.split(r"[/?#]", u)[0]
+
+
+def check_suggestion_facebook_pages(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """S17 Facebook pages (Spec v2.21 s.9, s.4.3 rule 8; Tim 2026-12-12).
+
+    Evidence: meta_checked (the Meta place lookup has checked the firm),
+    meta_found (it found the firm's Meta place), meta_page_url (the firm's
+    Facebook page link, from the lookup or the firm list), page_source
+    ("Meta place" or "firm list"), meta_phone and meta_phone_match (True / False / None),
+    website_phones (list), site_links (facebook.com page links on the
+    website pages read), no_site (True when there is no readable website).
+
+    Pages linked from the website are listed, not read (Facebook pages need
+    a sign-in; automated reads are not allowed): a page's phone is compared
+    only through the Meta place. A number-form link and a name-form link may
+    be the same page; when they cannot be told apart neither is called
+    unlinked.
+    """
+    lv = ev or {}
+    page = (lv.get("meta_page_url") or "").strip()
+    links = []
+    for u in lv.get("site_links") or []:
+        if u and _fb_key(u) not in {_fb_key(x) for x in links}:
+            links.append(u)
+    no_site = bool(lv.get("no_site"))
+    if not lv.get("meta_checked") and not page and not links:
+        return _suggestion("facebook_pages", NOT_CHECKED,
+                           "Not checked: the Meta place lookup has not checked this firm "
+                           "and the website links to no Facebook page.", defs)
+    listed = []
+    if page:
+        listed.append("%s (%s)" % (page, "the firm's Meta place"
+                                   if lv.get("page_source", "Meta place") == "Meta place"
+                                   else "on the firm list"))
+    for u in links:
+        if not page or _fb_key(u) != _fb_key(page):
+            listed.append("%s (linked from the website)" % u)
+    fixes = []
+    phone_ok = lv.get("meta_phone_match")
+    if page and phone_ok is False:
+        fixes.append(FB_PHONE_FIX % (page, lv.get("meta_phone") or "no phone",
+                                     ", ".join(lv.get("website_phones") or []) or
+                                     "no phone"))
+    if page and not links:
+        fixes.append(FB_LINK_FIX % page + (" (once the business has a website)"
+                                           if no_site else ""))
+    elif page and links:
+        keys = {_fb_key(u) for u in links}
+        pk = _fb_key(page)
+        numeric = pk.isdigit() or any(k.isdigit() for k in keys)
+        if pk not in keys and not numeric:
+            fixes.append(FB_LINK_FIX % page)
+    if not page and not links:
+        fixes.append(FB_NONE_FIX)
+    elif lv.get("meta_checked") and not lv.get("meta_found"):
+        fixes.append(FB_LOCAL_FIX)
+    pages_text = ("Facebook pages found: %s." % "; ".join(listed)) if listed else \
+        "No Facebook page found for the firm."
+    if fixes:
+        return _suggestion("facebook_pages", RECOMMENDATION,
+                           "%s %s" % (pages_text, " ".join(fixes)), defs)
+    if not page:
+        return _suggestion("facebook_pages", NOT_CHECKED,
+                           "%s The Meta place lookup has not checked this firm, so the "
+                           "page's phone was not compared (Facebook pages are not read)."
+                           % pages_text, defs)
+    if _fb_key(page) not in {_fb_key(u) for u in links}:
+        pages_text += (" The website's link and the Meta place's page are in different "
+                       "link forms; check that they are the same page.")
+    if phone_ok:
+        note = " The Meta place's phone matches the website."
+    elif not lv.get("meta_found"):
+        note = (" The page's phone was not compared: no Meta place was read for the "
+                "firm, and Facebook pages are not read.")
+    else:
+        note = " The website shows no phone to compare."
+    return _suggestion("facebook_pages", OBSERVED, pages_text + note, defs)
+
+
 SUGGESTION_CHECKS = {
     "booking_route": check_suggestion_booking_route,
     "availability": check_suggestion_availability,
@@ -1607,6 +1728,7 @@ SUGGESTION_CHECKS = {
     "location_page": check_suggestion_location_page,
     "area_structured_data": check_suggestion_area_structured_data,
     "listing_service_area": check_suggestion_listing_service_area,
+    "facebook_pages": check_suggestion_facebook_pages,
 }
 assert tuple(SUGGESTION_CHECKS) == SUGGESTION_IDS
 
@@ -1879,7 +2001,7 @@ def _category_rows(item_rows: List[Row], result: "AuditResult",
 def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 evidence: Dict[str, Any], defs: Definitions,
                 spec_version: str = SPEC_VERSION) -> AuditResult:
-    """Score one audit from its evidence. Returns the 50 rows (26 Items, 7
+    """Score one audit from its evidence. Returns the 51 rows (26 Items, 7
     Category results, 16 Section 6 Ranking Suggestions, C3.2) plus the
     grade, counts and flags (Spec v2.14 s.5, s.8, s.13)."""
     result = AuditResult(firm=firm, query=query, town_zip=town_zip,
@@ -1957,12 +2079,12 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
     cat_rows, seq = _category_rows(item_rows, result, seq)
     rows.extend(cat_rows)
 
-    # --- Ranking Suggestions S1-S16, then C3.2 -------------------------------
+    # --- Ranking Suggestions S1-S17, then C3.2 -------------------------------
     nrw_sugg_note = ("Not checked — No readable website (%s); the suggestion "
                      "needs the firm's own site." % reason) if nrw else ""
     for sid in SUGGESTION_IDS:
         seq += 1
-        if nrw:
+        if nrw and sid not in LISTING_SUGGESTION_IDS:
             row = _suggestion(sid, NOT_CHECKED, nrw_sugg_note, defs)
         else:
             row = SUGGESTION_CHECKS[sid](levers_ev.get(sid, {}) or {}, defs)
@@ -2030,8 +2152,8 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
 
 
 def _reconcile(result: AuditResult, item_rows: List[Row]) -> None:
-    """Spec s.13 reconciliation: 50 rows = 7 Category results + 26 Items +
-    17 Ranking Suggestions; points reconcile against the allocation."""
+    """Spec s.13 reconciliation: 51 rows = 7 Category results + 26 Items +
+    18 Ranking Suggestions; points reconcile against the allocation."""
     rows = result.rows
     assert len(rows) == ROWS_TOTAL, "expected %d rows, got %d" % (ROWS_TOTAL, len(rows))
     assert len(item_rows) == ITEM_ROWS
@@ -2057,12 +2179,12 @@ def top_percent(rank: int, eligible_count: int) -> int:
 
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.19.json")
+AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.21.json")
 LEGACY_DEFINITIONS_PATH = os.path.join(_HERE, "definitions.json")
 
 
 def load_audit_definitions(path: Optional[str] = None) -> Definitions:
-    """The Spec v2.19 definitions for the scored audit (26 Items, C3.2,
+    """The Spec v2.21 definitions for the scored audit (26 Items, C3.2,
     S1-S13): pass criteria and Observed rules for the why-it-matters text."""
     return Definitions.load(path or AUDIT_DEFINITIONS_PATH)
 

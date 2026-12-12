@@ -189,8 +189,10 @@ def classify_candidates(places: List[dict], firm_name: str, town: str,
                         phones, websites) -> Dict[str, Any]:
     """Spec s.13 'Google place ID': accept a result only on a phone or
     normalised-website match. Returns {outcome, place_id, matched}:
-      accepted          one result matches by phone or website
-      several matches   more than one result matches (review queue)
+      accepted          one result matches by phone or website, or (v2.21)
+                        several match and exactly one matches by both
+      several matches   more than one result matches, and not exactly one
+                        by both phone and website (review queue)
       name only         a result has the firm's name (and town) but neither
                         phone nor website matches (review queue)
       no match          results returned, none matching name, phone or
@@ -217,6 +219,16 @@ def classify_candidates(places: List[dict], firm_name: str, town: str,
         return {"outcome": "accepted", "place_id": ids[0], "matched": ids,
                 "by": " and ".join(by)}
     if len(ids) > 1:
+        # Spec v2.21 s.13 (Tim, 2026-12-12): of several matching results,
+        # accept the one result that matches on both phone and website.
+        both = {}
+        for p, by in hits:
+            if p.get("id"):
+                both.setdefault(p["id"], set()).update(by)
+        full = [i for i in ids if both.get(i) == {"phone", "website"}]
+        if len(full) == 1:
+            return {"outcome": "accepted", "place_id": full[0], "matched": ids,
+                    "by": "phone and website (tie-break over %d matches)" % len(ids)}
         return {"outcome": "several matches", "place_id": None, "matched": ids, "by": None}
     low_town = (town or "").lower()
     named = [p.get("id") for p in places
