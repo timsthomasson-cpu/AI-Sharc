@@ -1,5 +1,16 @@
 # AI Sharc site layout — shared HTML shell (header/footer), no JS.
 import os
+import hashlib
+
+def _css_version():
+    """Short content hash of the stylesheet, so browsers fetch fresh CSS after each change."""
+    css = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "site", "assets", "css", "main.css")
+    try:
+        with open(css, "rb") as f:
+            return hashlib.sha1(f.read()).hexdigest()[:8]
+    except OSError:
+        return "1"
 BASE = "https://aisharc.com"
 # Flow host (Railway): the dynamic Get-Audited flow lives here; Pages serves the shell.
 FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://aisharc.com")
@@ -104,7 +115,7 @@ def page(slug, title, desc, body, og_type="website", canon=None):
 <meta name="twitter:title" content="{title}">
 <meta name="twitter:description" content="{desc}">
 <meta name="twitter:image" content="{BASE}/assets/social-share-1200x630.png">
-<link rel="stylesheet" href="assets/css/main.css">
+<link rel="stylesheet" href="assets/css/main.css?v={_css_version()}">
 </head>
 <body>
 {header(slug)}
