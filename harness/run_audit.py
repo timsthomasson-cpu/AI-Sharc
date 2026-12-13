@@ -493,7 +493,8 @@ def _clean_site_name(candidate: str | None, firm_name: str) -> str | None:
 # a moment...", "Robot Challenge Screen", "SITE NOT FOUND"), which made G1
 # and G6.1-G6.3 fail on a name the firm never used.
 _PLACEHOLDER_TITLE_RE = re.compile(
-    r"^(just a moment|attention required|robot challenge|access denied|"
+    r"^(just a moment|one moment,? please|checking your browser|please wait|"
+    r"attention required|robot challenge|access denied|"
     r"forbidden|403\b|404\b|500\b|502\b|503\b|page not found|not found|"
     r"site not found|website not found|error\b|coming soon|under construction|"
     r"account suspended|index of\b|domain .*for sale|this domain|"

@@ -182,6 +182,30 @@ def _no_answer(url: str, detail: str) -> Evidence:
                     "resolves; needs a read from a second network before it can be called DEAD" % detail)
 
 
+# Bot-check ("challenge") pages served with HTTP 200 instead of the site:
+# Cloudflare "Just a moment...", SiteGround "One moment, please..." (seen on
+# 12 Dec 2026 when 7 sites were read a third time that day), "Checking your
+# browser", "Attention Required". They are a block (Spec s.4.1.1 BLOCKED),
+# not the firm's page.
+_CHALLENGE_TITLE_RE = re.compile(
+    r"<title[^>]*>\s*(just a moment|one moment,? please|checking your browser|"
+    r"attention required|please wait while we|verifying you are human|"
+    r"robot challenge|ddos-guard|security check)", re.I)
+_CHALLENGE_MARKERS = ("cf-chl", "challenge-platform", "sgcaptcha", "sg-captcha",
+                      "/.well-known/sgcaptcha", "cf_chl_opt", "__cf_chl")
+
+
+def is_challenge_page(html: str | None) -> bool:
+    """True when a page is a bot-check page, not the site's content."""
+    if not html:
+        return False
+    head = html[:20000]
+    if _CHALLENGE_TITLE_RE.search(head):
+        return True
+    low = head.lower()
+    return any(m in low for m in _CHALLENGE_MARKERS) and len(_body_text(html) or "") < 600
+
+
 def fetch_url(url: str, timeout: int = TIMEOUT_S) -> Evidence:
     """GET a URL with a browser user-agent. Returns the body as the exact
     wording, or Not accessible with the reason (status, timeout, block).
@@ -203,13 +227,16 @@ def fetch_url(url: str, timeout: int = TIMEOUT_S) -> Evidence:
         prefix = "[%s] " % code if code else ""
         return Evidence("website-html", url, today(), accessible=False,
                         reason="%srequest failed: %s" % (prefix, exc))
-    if resp.status_code in (401, 403, 429):
+    challenge = resp.status_code == 200 and is_challenge_page(resp.text)
+    if resp.status_code in (401, 403, 429) or challenge:
         second = _second_network(url, "blocked")
         if second is not None and second.accessible:
             return second
         return Evidence("website-html", url, today(), accessible=False,
-                        reason="[BLOCKED] HTTP %d (blocked / rate-limited); "
-                        "not worked around" % resp.status_code)
+                        reason=("[BLOCKED] bot-check page instead of the site "
+                                "(HTTP 200); not worked around" if challenge else
+                                "[BLOCKED] HTTP %d (blocked / rate-limited); "
+                                "not worked around" % resp.status_code))
     if resp.status_code != 200:
         return Evidence("website-html", url, today(), accessible=False,
                         reason="HTTP %d" % resp.status_code)
@@ -360,6 +387,9 @@ def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
     if not body or not body.strip():
         return Evidence("website-rendered", url, today(), accessible=False,
                         reason="rendered page returned no content")
+    if is_challenge_page(body):
+        return Evidence("website-rendered", url, today(), accessible=False,
+                        reason="[BLOCKED] rendered read got a bot-check page")
     return Evidence("website-rendered", url, today(), exact=body)
 
 
