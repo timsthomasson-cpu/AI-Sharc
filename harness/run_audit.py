@@ -199,12 +199,12 @@ _AREA_LINK_WORDS = ("service-area", "service_area", "areas-we-serve", "areas-ser
 
 
 def find_area_pages(home_html: str, home_url: str, notes: list,
-                    already: set, limit: int = 4, second_hop: int = 2) -> list:
+                    already: set, limit: int = 10, second_hop: int = 5) -> list:
     """Spec v2.15 s.6.2: C2.1 counts any page of the website the audit reads.
     Besides the homepage, service page, contact and warranty pages, read up to
-    `limit` same-site pages that look like service-area, location or ZIP-list
+    `limit` (10 from Spec v2.24; 4 before) same-site pages that look like service-area, location or ZIP-list
     pages, preferring links that carry the ZIP or the area name, then up to
-    `second_hop` links from those pages that carry the ZIP or area name.
+    `second_hop` (5 from Spec v2.24; 2 before) links from those pages that carry the ZIP or area name.
     Returns [{"url", "title", "h1", "text", "html"}]."""
     host = urllib.parse.urlparse(home_url).netloc
     zip_ = _CUR_ZIP
@@ -1184,6 +1184,7 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
     out["area_pages"] = find_area_pages(
         home_html, home_url, notes,
         already={home_url, service_url, warranty_url, contact_url}) if home_html else []
+    out["area_pages_failed"] = sum(1 for n in notes if n.startswith("Area page linked but not readable"))
 
     # Linked Privacy Policy and Terms pages, if the homepage links to
     # them — the do-not-harvest check (Spec s.4.2) searches the footer,
@@ -2802,7 +2803,28 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         with open(os.path.join(out_dir, delivery_filename),
                   "w", encoding="utf-8") as fh:
             json.dump(delivery, fh, indent=2, sort_keys=False)
+    # Places named on the website (Spec v2.24 s.13): stored, not scored.
+    with open(os.path.join(out_dir, "%s__places.json" % prefix), "w", encoding="utf-8") as fh:
+        json.dump(places_record(firm, pages), fh, indent=2, sort_keys=False)
     return summary
+
+
+def places_record(firm: dict, pages) -> dict:
+    """Spec v2.24 s.13: the Texas places, counties and ZIPs the pages read name, the firm's address
+    apart from them. A firm whose website could not be read gets a record that says so ("no place
+    data"), never an empty list read as "names no places"."""
+    from aisharc_harness.rules import area_extract as AX
+    if pages and (pages.get("home_text") or pages.get("home_html")):
+        page_list, failed = AX.pages_from_audit(pages)
+        rec = AX.extract(page_list, failed, pages.get("home_url") or "")
+        rec["note"] = None
+    else:
+        rec = {"extractor_version": AX.EXTRACTOR_VERSION, "pages_read": 0, "pages_failed": 0,
+               "sa_places": None, "sa_counties": None, "sa_zips_explicit": None,
+               "note": "no place data: no readable website"}
+    rec["firm_id"] = firm["firm_id"]
+    rec["checked_at"] = CHECKED_AT
+    return rec
 
 
 # ---------------------------------------------------------------------------

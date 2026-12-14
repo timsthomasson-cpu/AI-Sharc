@@ -114,3 +114,40 @@ def test_record_closed_sets_status_or_queues():
     assert LR.record_closed(cur, c) == (1, 0) and cur.calls[-1] == "update"
     cur = StatusCursor("in business")
     assert LR.record_closed(cur, c) == (0, 1) and cur.calls[-1] == "insert"
+
+
+def test_load_places_links_audit_and_skips_duplicates(tmp_path):
+    """Spec v2.24 s.13: a place record is linked to the audit with the same file prefix, and loaded once."""
+    import hashlib
+    import json as _json
+    import load_places
+    prefix = "katyair__hvac-houston-77002-t2__aisharc-harness__20261215T070500-0600"
+    (tmp_path / (prefix + "__audit-data.json")).write_text("{}")
+    (tmp_path / (prefix + "__places.json")).write_text(_json.dumps({
+        "firm_id": "katyair", "extractor_version": "area-v2.24.0", "checked_at": "2026-12-15T07:05:00-06:00",
+        "pages_read": 3, "pages_failed": 0, "sa_places": [{"norm": "katy"}], "sa_counties": [],
+        "sa_zips_explicit": ["77002"], "addresses": []}))
+    want_hash = hashlib.sha256(b"{}").hexdigest()
+
+    class Cur:
+        def __init__(self):
+            self.inserted, self._last = [], None
+
+        def execute(self, sql, params):
+            if sql.startswith("select audit_id"):
+                self._last = (42,) if params[0] == want_hash else None
+            elif sql.startswith("select 1"):
+                self._last = (1,) if self.inserted else None
+            else:
+                self.inserted.append(params)
+
+        def fetchone(self):
+            return self._last
+
+    cur = Cur()
+    assert load_places.load(cur, str(tmp_path), "run-x") == {
+        "place_records_loaded": 1, "already_loaded": 0, "linked_to_audit": 1}
+    row = dict(zip(load_places.COLS, cur.inserted[0]))
+    assert row["audit_id"] == 42 and row["run_label"] == "run-x"
+    assert _json.loads(row["sa_places"]) == [{"norm": "katy"}]
+    assert load_places.load(cur, str(tmp_path), "run-x")["already_loaded"] == 1
