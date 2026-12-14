@@ -114,3 +114,12 @@ def test_houston_neighbourhoods_and_heading_words():
     n = _names(rec)
     assert {"downtown", "midtown", "montrose", "greater heights", "galleria"} <= set(n)
     assert "memorial" not in n
+
+
+def test_places_joined_by_spaces_still_count():
+    # menus and footers often come through as names separated by single spaces
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Service Areas Bellaire West University Place Hunters Creek Village Katy Cypress Pearland"}])
+    n = _names(rec)
+    assert {"bellaire", "west university place", "katy", "cypress", "pearland"} <= set(n)
+    assert "west" not in n
