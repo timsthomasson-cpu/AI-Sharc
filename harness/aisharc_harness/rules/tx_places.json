@@ -1,5 +1,5 @@
 {
-"source": "public.tx_place_names and public.tx_zips, test database, read 2026-12-14",
+"source": "public.tx_place_names and public.tx_zips, test database, read 2026-12-14; Houston neighbourhood names added 2026-12-14 (City of Houston super neighborhoods, Wikipedia 'List of neighborhoods in Houston', the 77002 area search terms)",
 "places": {
 "abbott": [
 "city"
@@ -13,8 +13,17 @@
 "ackerly": [
 "city"
 ],
+"acres home": [
+"alias"
+],
+"acres homes": [
+"alias"
+],
 "acton": [
 "common"
+],
+"addicks": [
+"alias"
 ],
 "addison": [
 "city"
@@ -27,6 +36,9 @@
 ],
 "afton": [
 "city"
+],
+"afton oaks": [
+"alias"
 ],
 "agua dulce": [
 "city"
@@ -62,11 +74,17 @@
 "allen": [
 "city"
 ],
+"allendale": [
+"alias"
+],
 "alleyton": [
 "city"
 ],
 "allison": [
 "city"
+],
+"almeda": [
+"alias"
 ],
 "alpine": [
 "city"
@@ -179,6 +197,9 @@
 "aspermont": [
 "city"
 ],
+"astrodome area": [
+"alias"
+],
 "atascocita": [
 "common"
 ],
@@ -193,6 +214,9 @@
 ],
 "aubrey": [
 "city"
+],
+"audubon place": [
+"alias"
 ],
 "aurora": [
 "common"
@@ -214,6 +238,9 @@
 ],
 "avoca": [
 "city"
+],
+"avondale east": [
+"alias"
 ],
 "axtell": [
 "city"
@@ -269,6 +296,9 @@
 ],
 "barnum": [
 "common"
+],
+"barrett station": [
+"alias"
 ],
 "barry": [
 "city"
@@ -345,6 +375,9 @@
 "bellevue": [
 "city"
 ],
+"bellfort": [
+"alias"
+],
 "bellmead": [
 "common"
 ],
@@ -410,6 +443,9 @@
 ],
 "bigfoot": [
 "city"
+],
+"binz": [
+"alias"
 ],
 "birome": [
 "common"
@@ -498,11 +534,17 @@
 "booth": [
 "common"
 ],
+"bordersville": [
+"alias"
+],
 "borger": [
 "city"
 ],
 "boston": [
 "common"
+],
+"boulevard oaks": [
+"alias"
 ],
 "bovina": [
 "city"
@@ -522,11 +564,23 @@
 "brady": [
 "city"
 ],
+"braeburn": [
+"alias"
+],
+"braeswood": [
+"alias"
+],
+"braeswood place": [
+"alias"
+],
 "brandon": [
 "city"
 ],
 "brashear": [
 "city"
+],
+"brays oaks": [
+"alias"
 ],
 "brazoria": [
 "city"
@@ -543,8 +597,26 @@
 "brenham": [
 "city"
 ],
+"briar forest": [
+"alias"
+],
+"briar meadow": [
+"alias"
+],
 "briarcliff": [
 "common"
+],
+"briargrove": [
+"alias"
+],
+"briargrove park": [
+"alias"
+],
+"briarhills": [
+"alias"
+],
+"briarmeadow": [
+"alias"
 ],
 "briaroaks": [
 "common"
@@ -560,6 +632,9 @@
 ],
 "briscoe": [
 "city"
+],
+"broadacres": [
+"alias"
 ],
 "broaddus": [
 "city"
@@ -703,6 +778,9 @@
 "calvert": [
 "city"
 ],
+"camden park": [
+"alias"
+],
 "cameron": [
 "city"
 ],
@@ -720,6 +798,12 @@
 ],
 "canadian": [
 "city"
+],
+"candlelight estates": [
+"alias"
+],
+"candlelight place": [
+"alias"
 ],
 "canton": [
 "city"
@@ -757,6 +841,9 @@
 ],
 "carthage": [
 "city"
+],
+"carverdale": [
+"alias"
 ],
 "cashion cmnty": [
 "common"
@@ -798,6 +885,12 @@
 "centerville": [
 "city"
 ],
+"central northwest": [
+"alias"
+],
+"champion forest": [
+"alias"
+],
 "chandler": [
 "city"
 ],
@@ -813,11 +906,17 @@
 "charlotte": [
 "city"
 ],
+"chasewood": [
+"alias"
+],
 "chatfield": [
 "city"
 ],
 "cherokee": [
 "city"
+],
+"cherryhurst": [
+"alias"
 ],
 "chester": [
 "city"
@@ -843,6 +942,9 @@
 "china spring": [
 "city"
 ],
+"chinatown": [
+"alias"
+],
 "chireno": [
 "city"
 ],
@@ -864,6 +966,9 @@
 "city by the sea": [
 "common"
 ],
+"citycentre": [
+"alias"
+],
 "clarendon": [
 "city"
 ],
@@ -880,6 +985,9 @@
 "city"
 ],
 "clear lake": [
+"alias"
+],
+"clear lake city": [
 "alias"
 ],
 "clear lake shores": [
@@ -902,6 +1010,9 @@
 ],
 "clint": [
 "city"
+],
+"clinton park": [
+"alias"
 ],
 "clodine": [
 "common"
@@ -1005,6 +1116,9 @@
 "copperas cove": [
 "city"
 ],
+"copperfield": [
+"alias"
+],
 "corinth": [
 "common"
 ],
@@ -1020,6 +1134,9 @@
 "cost": [
 "city"
 ],
+"cottage grove": [
+"alias"
+],
 "cotton center": [
 "city"
 ],
@@ -1034,6 +1151,9 @@
 ],
 "coupland": [
 "city"
+],
+"courtlandt place": [
+"alias"
 ],
 "cove": [
 "common"
@@ -1061,6 +1181,9 @@
 ],
 "cresson": [
 "city"
+],
+"crestmont park": [
+"alias"
 ],
 "crockett": [
 "city"
@@ -1207,6 +1330,9 @@
 "denver city": [
 "city"
 ],
+"denver harbor": [
+"alias"
+],
 "deport": [
 "city"
 ],
@@ -1288,6 +1414,12 @@
 "douglassville": [
 "city"
 ],
+"downtown": [
+"alias"
+],
+"downtown houston": [
+"alias"
+],
 "driftwood": [
 "city"
 ],
@@ -1318,6 +1450,9 @@
 "dw gdns": [
 "common"
 ],
+"eado": [
+"alias"
+],
 "eagle lake": [
 "city"
 ],
@@ -1336,6 +1471,15 @@
 "east bernard": [
 "city"
 ],
+"east downtown": [
+"alias"
+],
+"east houston": [
+"alias"
+],
+"east little york": [
+"alias"
+],
 "east tawakoni": [
 "common"
 ],
@@ -1344,6 +1488,9 @@
 ],
 "easton": [
 "city"
+],
+"eastwood": [
+"alias"
 ],
 "ector": [
 "city"
@@ -1356,6 +1503,9 @@
 ],
 "eden": [
 "city"
+],
+"edgebrook": [
+"alias"
 ],
 "edgecliff village": [
 "common"
@@ -1387,6 +1537,9 @@
 "el cenizo": [
 "common"
 ],
+"el dorado": [
+"alias"
+],
 "el indio": [
 "city"
 ],
@@ -1405,6 +1558,9 @@
 "eldorado afs": [
 "common"
 ],
+"eldridge": [
+"alias"
+],
 "electra": [
 "city"
 ],
@@ -1416,6 +1572,9 @@
 ],
 "ellinger": [
 "city"
+],
+"ellington": [
+"alias"
 ],
 "elm mott": [
 "city"
@@ -1443,6 +1602,9 @@
 ],
 "encino": [
 "city"
+],
+"energy corridor": [
+"alias"
 ],
 "enloe": [
 "city"
@@ -1482,6 +1644,9 @@
 ],
 "fair oaks ranch": [
 "common"
+],
+"fairbanks": [
+"alias"
 ],
 "fairfield": [
 "city"
@@ -1531,6 +1696,12 @@
 "fife": [
 "common"
 ],
+"fifth ward": [
+"alias"
+],
+"first ward": [
+"alias"
+],
 "fischer": [
 "city"
 ],
@@ -1564,11 +1735,20 @@
 "follett": [
 "city"
 ],
+"fondren gardens": [
+"alias"
+],
+"fondren southwest": [
+"alias"
+],
 "forest": [
 "common"
 ],
 "forest hill": [
 "common"
+],
+"forest west": [
+"alias"
 ],
 "forestburg": [
 "city"
@@ -1601,6 +1781,9 @@
 "four corners": [
 "alias"
 ],
+"fourth ward": [
+"alias"
+],
 "franklin": [
 "city"
 ],
@@ -1624,6 +1807,9 @@
 ],
 "freer": [
 "city"
+],
+"frenchtown": [
+"alias"
 ],
 "fresno": [
 "city"
@@ -1670,6 +1856,9 @@
 "gallatin": [
 "city"
 ],
+"galleria": [
+"alias"
+],
 "galveston": [
 "city"
 ],
@@ -1678,6 +1867,9 @@
 ],
 "garden city": [
 "city"
+],
+"garden oaks": [
+"alias"
 ],
 "garden ridge": [
 "common"
@@ -1740,6 +1932,9 @@
 "glen rose": [
 "city"
 ],
+"glenbrook valley": [
+"alias"
+],
 "glenn heights": [
 "common"
 ],
@@ -1757,6 +1952,9 @@
 ],
 "goldthwaite": [
 "city"
+],
+"golfcrest": [
+"alias"
 ],
 "goliad": [
 "city"
@@ -1822,8 +2020,44 @@
 "city",
 "common"
 ],
+"greater eastwood": [
+"alias"
+],
+"greater fifth ward": [
+"alias"
+],
+"greater greenspoint": [
+"alias"
+],
+"greater heights": [
+"alias"
+],
+"greater hobby": [
+"alias"
+],
+"greater inwood": [
+"alias"
+],
+"greater ost": [
+"alias"
+],
+"greater third ward": [
+"alias"
+],
+"greater uptown": [
+"alias"
+],
+"greenspoint": [
+"alias"
+],
 "greenville": [
 "city"
+],
+"greenway": [
+"alias"
+],
+"greenway plaza": [
+"alias"
 ],
 "gregory": [
 "city"
@@ -1848,6 +2082,15 @@
 ],
 "gruver": [
 "city"
+],
+"gulfgate": [
+"alias"
+],
+"gulfgate riverview": [
+"alias"
+],
+"gulfton": [
+"alias"
 ],
 "gun barre": [
 "common"
@@ -1919,6 +2162,9 @@
 "harper": [
 "city"
 ],
+"harrisburg": [
+"alias"
+],
 "harrold": [
 "city"
 ],
@@ -1970,6 +2216,9 @@
 "hedwig village": [
 "alias"
 ],
+"heights": [
+"alias"
+],
 "helotes": [
 "city"
 ],
@@ -2005,6 +2254,9 @@
 ],
 "hidalgo": [
 "city"
+],
+"hidden valley": [
+"alias"
 ],
 "hide a way": [
 "common"
@@ -2075,6 +2327,9 @@
 "holly lk rnch": [
 "common"
 ],
+"homestead": [
+"alias"
+],
 "hondo": [
 "city"
 ],
@@ -2092,6 +2347,12 @@
 ],
 "houston": [
 "city"
+],
+"houston gardens": [
+"alias"
+],
+"houston heights": [
+"alias"
 ],
 "howardwick": [
 "common"
@@ -2127,6 +2388,9 @@
 "hunters creek village": [
 "alias"
 ],
+"hunterwood": [
+"alias"
+],
 "huntington": [
 "city"
 ],
@@ -2148,6 +2412,9 @@
 "imperial": [
 "city"
 ],
+"independence heights": [
+"alias"
+],
 "indian lake": [
 "common"
 ],
@@ -2162,6 +2429,9 @@
 ],
 "ingram": [
 "city"
+],
+"inwood forest": [
+"alias"
 ],
 "iola": [
 "city"
@@ -2273,6 +2543,9 @@
 ],
 "karnes city": [
 "city"
+],
+"kashmere gardens": [
+"alias"
 ],
 "katy": [
 "city"
@@ -2479,6 +2752,9 @@
 "lake dallas": [
 "city"
 ],
+"lake houston": [
+"alias"
+],
 "lake jackson": [
 "city"
 ],
@@ -2524,6 +2800,9 @@
 "laneville": [
 "city"
 ],
+"langwood": [
+"alias"
+],
 "lantana": [
 "common"
 ],
@@ -2554,8 +2833,14 @@
 "lawn": [
 "city"
 ],
+"lawndale": [
+"alias"
+],
 "lazbuddie": [
 "city"
+],
+"lazybrook": [
+"alias"
 ],
 "leaday": [
 "common"
@@ -2627,6 +2912,9 @@
 "lindale": [
 "city"
 ],
+"lindale park": [
+"alias"
+],
 "linden": [
 "city"
 ],
@@ -2635,6 +2923,9 @@
 ],
 "lingleville": [
 "common"
+],
+"linkwood": [
+"alias"
 ],
 "linn": [
 "city"
@@ -2747,6 +3038,9 @@
 "loving": [
 "city"
 ],
+"lower westheimer": [
+"alias"
+],
 "ltl rvr acad": [
 "common"
 ],
@@ -2777,11 +3071,17 @@
 "mabank": [
 "city"
 ],
+"macgregor": [
+"alias"
+],
 "madisonville": [
 "city"
 ],
 "magnolia": [
 "city"
+],
+"magnolia park": [
+"alias"
 ],
 "magnolia spgs": [
 "common"
@@ -2797,6 +3097,9 @@
 ],
 "manchaca": [
 "city"
+],
+"manchester": [
+"alias"
 ],
 "manor": [
 "city"
@@ -2933,8 +3236,14 @@
 "meadow": [
 "city"
 ],
+"meadowbrook": [
+"alias"
+],
 "meadows place": [
 "common"
+],
+"medical center": [
+"alias"
 ],
 "medina": [
 "city"
@@ -2947,6 +3256,21 @@
 ],
 "melvin": [
 "city"
+],
+"memorial": [
+"alias"
+],
+"memorial bend": [
+"alias"
+],
+"memorial city": [
+"alias"
+],
+"memorial park": [
+"alias"
+],
+"memorial villages": [
+"alias"
 ],
 "memphis": [
 "city"
@@ -2979,6 +3303,9 @@
 "mexia": [
 "city"
 ],
+"meyerland": [
+"alias"
+],
 "meyersville": [
 "city"
 ],
@@ -2999,6 +3326,12 @@
 ],
 "midlothian": [
 "city"
+],
+"midtown": [
+"alias"
+],
+"midtown houston": [
+"alias"
 ],
 "midway": [
 "city",
@@ -3033,6 +3366,9 @@
 ],
 "mingus": [
 "city"
+],
+"minnetex": [
+"alias"
 ],
 "mirando city": [
 "city"
@@ -3070,6 +3406,9 @@
 ],
 "montgomery": [
 "city"
+],
+"montrose": [
+"alias"
 ],
 "moody": [
 "city"
@@ -3158,6 +3497,12 @@
 "murphy": [
 "common"
 ],
+"museum district": [
+"alias"
+],
+"museum park": [
+"alias"
+],
 "mustang": [
 "common"
 ],
@@ -3196,6 +3541,15 @@
 ],
 "nazareth": [
 "city"
+],
+"near northside": [
+"alias"
+],
+"near northwest": [
+"alias"
+],
+"neartown": [
+"alias"
 ],
 "neches": [
 "city"
@@ -3279,6 +3633,9 @@
 "nordheim": [
 "city"
 ],
+"norhill": [
+"alias"
+],
 "normangee": [
 "city"
 ],
@@ -3294,14 +3651,35 @@
 "north zulch": [
 "city"
 ],
+"northcliffe": [
+"alias"
+],
 "northfield": [
 "common"
 ],
 "northlake": [
 "common"
 ],
+"northline": [
+"alias"
+],
+"northshore": [
+"alias"
+],
+"northside": [
+"alias"
+],
+"northside village": [
+"alias"
+],
+"northwest crossing": [
+"alias"
+],
 "norton": [
 "city"
+],
+"nottingham forest": [
+"alias"
 ],
 "novice": [
 "city"
@@ -3311,6 +3689,9 @@
 ],
 "o brien": [
 "city"
+],
+"oak forest": [
+"alias"
 ],
 "oak leaf": [
 "common"
@@ -3336,6 +3717,9 @@
 "oakwood": [
 "city"
 ],
+"oates prairie": [
+"alias"
+],
 "odell": [
 "city"
 ],
@@ -3356,6 +3740,9 @@
 ],
 "oklaunion": [
 "city"
+],
+"old braeswood": [
+"alias"
 ],
 "old glory": [
 "city"
@@ -3474,8 +3861,14 @@
 "paris": [
 "city"
 ],
+"park place": [
+"alias"
+],
 "park row": [
 "common"
+],
+"park ten": [
+"alias"
 ],
 "parker": [
 "common"
@@ -3512,6 +3905,9 @@
 "city"
 ],
 "pecan grove": [
+"alias"
+],
+"pecan park": [
 "alias"
 ],
 "pecos": [
@@ -3565,6 +3961,9 @@
 "pine island": [
 "common"
 ],
+"pine valley": [
+"alias"
+],
 "pinehurst": [
 "city"
 ],
@@ -3602,6 +4001,9 @@
 "pleasanton": [
 "city"
 ],
+"pleasantville": [
+"alias"
+],
 "pledger": [
 "city"
 ],
@@ -3637,6 +4039,9 @@
 ],
 "port bolivar": [
 "city"
+],
+"port houston": [
+"alias"
 ],
 "port isabel": [
 "city"
@@ -3818,11 +4223,20 @@
 "reno": [
 "common"
 ],
+"reveille": [
+"alias"
+],
 "rhome": [
 "city"
 ],
 "rice": [
 "city"
+],
+"rice military": [
+"alias"
+],
+"rice village": [
+"alias"
 ],
 "richards": [
 "city"
@@ -3883,6 +4297,9 @@
 ],
 "riverside": [
 "city"
+],
+"riverside terrace": [
+"alias"
 ],
 "riviera": [
 "city"
@@ -4041,6 +4458,9 @@
 "sadler": [
 "city"
 ],
+"sagemont": [
+"alias"
+],
 "sagerton": [
 "common"
 ],
@@ -4191,6 +4611,9 @@
 "sebastian": [
 "city"
 ],
+"second ward": [
+"alias"
+],
 "segno": [
 "common"
 ],
@@ -4203,11 +4626,17 @@
 "seminole": [
 "city"
 ],
+"settegast": [
+"alias"
+],
 "seven points": [
 "common"
 ],
 "seymour": [
 "city"
+],
+"shady acres": [
+"alias"
 ],
 "shady shores": [
 "common"
@@ -4220,6 +4649,9 @@
 ],
 "shamrock": [
 "city"
+],
+"sharpstown": [
+"alias"
 ],
 "shavano park": [
 "common"
@@ -4236,11 +4668,17 @@
 "shepherd": [
 "city"
 ],
+"shepherd park plaza": [
+"alias"
+],
 "sheridan": [
 "city"
 ],
 "sherman": [
 "city"
+],
+"sherwood forest": [
+"alias"
 ],
 "shiner": [
 "city"
@@ -4283,6 +4721,9 @@
 ],
 "sinton": [
 "city"
+],
+"sixth ward": [
+"alias"
 ],
 "skellytown": [
 "city"
@@ -4329,11 +4770,20 @@
 "sour lake": [
 "city"
 ],
+"south acres": [
+"alias"
+],
+"south belt": [
+"alias"
+],
 "south houston": [
 "city"
 ],
 "south lake": [
 "common"
+],
+"south main": [
+"alias"
 ],
 "south mountain": [
 "common"
@@ -4341,8 +4791,20 @@
 "south padre island": [
 "city"
 ],
+"south park": [
+"alias"
+],
 "south texarkana": [
 "common"
+],
+"south union": [
+"alias"
+],
+"southampton": [
+"alias"
+],
+"southgate": [
+"alias"
 ],
 "southlake": [
 "city"
@@ -4376,6 +4838,18 @@
 ],
 "spring branch": [
 "city"
+],
+"spring branch central": [
+"alias"
+],
+"spring branch east": [
+"alias"
+],
+"spring branch north": [
+"alias"
+],
+"spring branch west": [
+"alias"
 ],
 "spring valley village": [
 "alias"
@@ -4464,6 +4938,9 @@
 "sundown": [
 "city"
 ],
+"sunnyside": [
+"alias"
+],
 "sunnyvale": [
 "city"
 ],
@@ -4520,6 +4997,9 @@
 ],
 "talpa": [
 "city"
+],
+"tanglewood": [
+"alias"
 ],
 "tarpley": [
 "city"
@@ -4590,6 +5070,9 @@
 "texas city": [
 "city"
 ],
+"texas medical center": [
+"alias"
+],
 "texline": [
 "city"
 ],
@@ -4598,6 +5081,9 @@
 ],
 "the colony": [
 "city"
+],
+"the heights": [
+"alias"
 ],
 "the hills": [
 "common"
@@ -4610,6 +5096,9 @@
 ],
 "thicket": [
 "city"
+],
+"third ward": [
+"alias"
 ],
 "thorndale": [
 "city"
@@ -4640,6 +5129,12 @@
 ],
 "timbercrk": [
 "common"
+],
+"timbergrove": [
+"alias"
+],
+"timbergrove manor": [
+"alias"
 ],
 "timpson": [
 "city"
@@ -4682,6 +5177,9 @@
 ],
 "trenton": [
 "city"
+],
+"tri community": [
+"alias"
 ],
 "trinidad": [
 "city"
@@ -4736,6 +5234,15 @@
 ],
 "universal cty": [
 "common"
+],
+"university place": [
+"alias"
+],
+"upper kirby": [
+"alias"
+],
+"uptown": [
+"alias"
 ],
 "utopia": [
 "city"
@@ -4861,6 +5368,15 @@
 "washington": [
 "city"
 ],
+"washington avenue": [
+"alias"
+],
+"washington avenue coalition": [
+"alias"
+],
+"washington terrace": [
+"alias"
+],
 "waskom": [
 "city"
 ],
@@ -4921,6 +5437,9 @@
 "west lake hills": [
 "common"
 ],
+"west oaks": [
+"alias"
+],
 "west orange": [
 "common"
 ],
@@ -4933,10 +5452,16 @@
 "west university place": [
 "common"
 ],
+"westbranch": [
+"alias"
+],
 "westbrook": [
 "city"
 ],
 "westbury": [
+"alias"
+],
+"westchase": [
 "alias"
 ],
 "westfield": [
@@ -4948,8 +5473,14 @@
 "westlake": [
 "common"
 ],
+"westmoreland": [
+"alias"
+],
 "weston lakes": [
 "common"
+],
+"westwood": [
+"alias"
 ],
 "westworth village": [
 "common"
@@ -5017,11 +5548,20 @@
 "willow city": [
 "city"
 ],
+"willow meadows": [
+"alias"
+],
 "willow pa": [
 "common"
 ],
 "willow park": [
 "common"
+],
+"willowbend": [
+"alias"
+],
+"willowbrook": [
+"alias"
 ],
 "wills point": [
 "city"
@@ -5043,6 +5583,9 @@
 ],
 "windom": [
 "city"
+],
+"windsor village": [
+"alias"
 ],
 "windthorst": [
 "city"
@@ -5082,6 +5625,9 @@
 ],
 "woodcreek": [
 "common"
+],
+"woodland heights": [
+"alias"
 ],
 "woodloch": [
 "common"

@@ -34,7 +34,7 @@ import re
 import urllib.parse
 from typing import Any, Dict, Iterable, List, Optional
 
-EXTRACTOR_VERSION = "area-v2.24.0"
+EXTRACTOR_VERSION = "area-v2.24.1"
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tx_places.json")
 _LIST = None
@@ -80,7 +80,7 @@ REGION_WORDING = re.compile(
     r"nearby (?:areas|cities|communities)|and more)\b")
 UNNAMED_EXTRA = re.compile(r"surrounding|nearby|and more|beyond|and other", re.I)
 
-SEPARATOR = re.compile(r"^(?:\s*(?:,|;|\||/|•|·|–|—|-|\*|and|&|or|\n)\s*)+$|^\s+$", re.I)
+SEPARATOR = re.compile(r"^(?:\s*(?:,|;|\||/|•|·|–|—|-|\*|and|&|or|the|\n)\s*)+$|^\s+$", re.I)
 TX_AFTER = re.compile(r"^,?\s*(?:TX|Tex\.?|Texas)\b")
 
 PHONE = re.compile(r"\(?\b\d{3}\)?[\s.\-]\d{3}[\s.\-]\d{4}\b")
@@ -101,6 +101,41 @@ AREA_PARENTS = ("area", "areas", "service-area", "service-areas", "areas-we-serv
 LINK = re.compile(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', re.I | re.S)
 JSONLD = re.compile(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', re.I | re.S)
 TAGS = re.compile(r"<[^>]+>")
+
+# Towns whose names are ordinary words (or are written that way in HVAC text). In the page text they
+# count only with ", TX"; structured data and page addresses still count (first check, 14 Dec 2026:
+# "Call", "Best", "West", "Post", "Center", "Rice", "Cool", "Comfort" were picked up as towns).
+COMMON_WORDS = {
+    "call", "best", "west", "east", "north", "south", "post", "center", "centre", "rice", "cool", "comfort",
+    "ridge", "loop", "forest", "meadow", "quail", "shepherd", "energy", "commerce", "garden", "point", "star",
+    "union", "liberty", "sunset", "paradise", "mission", "ranger", "tool", "pride", "hope", "joy", "gay",
+    "early", "plains", "valley", "lake", "river", "springs", "city", "village", "fairfield", "nada", "cost",
+    "price",
+    "gas", "carbon", "mercury", "venus", "earth", "kingsland", "industry", "progress", "telephone", "ace",
+    "blue", "white", "golden", "silver", "royal", "victory", "pilot", "service", "premier", "elite",
+}
+# Words that may sit next to a place without making it part of a longer name ("Katy AC Repair",
+# "Serving Katy", "In Katy").
+NEXT_OK = {"tx", "texas", "area", "areas", "county", "neighborhood", "neighborhoods", "and", "or", "&"}
+PREV_OK = {"serving", "serve", "serves", "service", "in", "near", "and", "of", "to", "the", "for", "around",
+           "throughout", "from", "across", "&", "or", "including", "covering", "proudly"}
+
+
+def _part_of_longer_name(text: str, m) -> bool:
+    """True when a match sits inside a longer capitalised name that is not in the place list:
+    "West" in "West University", "Washington" in "Washington Avenue", "Kirby" in "Upper Kirby"."""
+    nxt = re.match(r"[ \t]+([A-Za-z][\w'&.-]*)", text[m.end():m.end() + 40])
+    if nxt:
+        w = nxt.group(1)
+        if w[0].isupper() and w.lower().strip(".") not in NEXT_OK | SLUG_DROP:
+            return True
+    prv = re.search(r"([A-Za-z][\w'&.-]*)[ \t]+$", text[max(0, m.start() - 40):m.start()])
+    if prv:
+        w = prv.group(1)
+        if w[0].isupper() and w.lower().strip(".") not in PREV_OK | SLUG_DROP:
+            return True
+    return False
+
 
 HOW_ORDER = ["json-ld", "url slug", "with TX", "list", "service wording", "area page line"]
 
@@ -265,7 +300,9 @@ def extract(pages: List[Dict[str, Any]], pages_failed: int = 0, home_url: str = 
             if w.lower() not in (r.lower() for r in region):
                 region.append(w)
         # A region alone is not the town (Spec v2.15 s.6.2): "Greater Houston" does not name Houston.
-        text = re.sub(r"\b[Gg]reater [A-Z][a-z]+(?: [A-Z][a-z]+)?\b", lambda m: " " * len(m.group(0)), text)
+        # A neighbourhood named "Greater ..." in the place list (Greater Heights) is a place, not a region.
+        text = re.sub(r"\b[Gg]reater [A-Z][a-z]+(?: [A-Z][a-z]+)?\b",
+                      lambda m: m.group(0) if norm(m.group(0)) in L["places"] else " " * len(m.group(0)), text)
         if UNNAMED_EXTRA.search(text) and SERVICE_WORDING.search(text):
             unnamed_extra = True
 
@@ -274,7 +311,8 @@ def extract(pages: List[Dict[str, Any]], pages_failed: int = 0, home_url: str = 
             add_county(norm(m.group(1)))
 
         # Place names in the text.
-        matches = [m for m in L["place_re"].finditer(text) if _is_capitalised(m.group(0))]
+        matches = [m for m in L["place_re"].finditer(text)
+                   if _is_capitalised(m.group(0)) and not _part_of_longer_name(text, m)]
         svc_ends = [m.end() for m in SERVICE_WORDING.finditer(text)]
         in_list = set()
         run = [0] if matches else []
@@ -290,6 +328,8 @@ def extract(pages: List[Dict[str, Any]], pages_failed: int = 0, home_url: str = 
             after = text[m.end():m.end() + 12]
             if TX_AFTER.match(after):
                 add_place(n, m.group(0), "with TX", url)
+            elif n in COMMON_WORDS:
+                continue
             elif i in in_list:
                 add_place(n, m.group(0), "list", url)
             elif any(0 <= m.start() - e <= 40 and "." not in text[e:m.start()] and "\n" not in text[e:m.start()]
