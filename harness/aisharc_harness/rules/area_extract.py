@@ -34,7 +34,7 @@ import re
 import urllib.parse
 from typing import Any, Dict, Iterable, List, Optional
 
-EXTRACTOR_VERSION = "area-v2.24.1"
+EXTRACTOR_VERSION = "area-v2.24.2"
 
 _DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tx_places.json")
 _LIST = None
@@ -118,18 +118,26 @@ COMMON_WORDS = {
 # "Serving Katy", "In Katy").
 NEXT_OK = {"tx", "texas", "area", "areas", "county", "neighborhood", "neighborhoods", "and", "or", "&"}
 PREV_OK = {"serving", "serve", "serves", "service", "in", "near", "and", "of", "to", "the", "for", "around",
-           "throughout", "from", "across", "&", "or", "including", "covering", "proudly"}
+           "throughout", "from", "across", "&", "or", "including", "covering", "proudly", "areas", "area",
+           "cities", "communities", "locations", "neighborhoods", "zip", "codes"}
 
 
-def _part_of_longer_name(text: str, m) -> bool:
+def _part_of_longer_name(text: str, m, starts=frozenset(), ends=frozenset()) -> bool:
     """True when a match sits inside a longer capitalised name that is not in the place list:
-    "West" in "West University", "Washington" in "Washington Avenue", "Kirby" in "Upper Kirby"."""
+    "West" in "West University", "Washington" in "Washington Avenue", "Kirby" in "Upper Kirby".
+    A neighbouring word that is itself the start or end of a place ("Bellaire West University Place",
+    menus joined by spaces) does not count as part of a longer name."""
     nxt = re.match(r"[ \t]+([A-Za-z][\w'&.-]*)", text[m.end():m.end() + 40])
+    if nxt and m.end() + nxt.start(1) in starts:
+        nxt = None
     if nxt:
         w = nxt.group(1)
         if w[0].isupper() and w.lower().strip(".") not in NEXT_OK | SLUG_DROP:
             return True
-    prv = re.search(r"([A-Za-z][\w'&.-]*)[ \t]+$", text[max(0, m.start() - 40):m.start()])
+    window_start = max(0, m.start() - 40)
+    prv = re.search(r"([A-Za-z][\w'&.-]*)[ \t]+$", text[window_start:m.start()])
+    if prv and window_start + prv.end(1) in ends:
+        prv = None
     if prv:
         w = prv.group(1)
         if w[0].isupper() and w.lower().strip(".") not in PREV_OK | SLUG_DROP:
@@ -311,8 +319,9 @@ def extract(pages: List[Dict[str, Any]], pages_failed: int = 0, home_url: str = 
             add_county(norm(m.group(1)))
 
         # Place names in the text.
-        matches = [m for m in L["place_re"].finditer(text)
-                   if _is_capitalised(m.group(0)) and not _part_of_longer_name(text, m)]
+        caps = [m for m in L["place_re"].finditer(text) if _is_capitalised(m.group(0))]
+        starts, ends = {m.start() for m in caps}, {m.end() for m in caps}
+        matches = [m for m in caps if not _part_of_longer_name(text, m, starts, ends)]
         svc_ends = [m.end() for m in SERVICE_WORDING.finditer(text)]
         in_list = set()
         run = [0] if matches else []
