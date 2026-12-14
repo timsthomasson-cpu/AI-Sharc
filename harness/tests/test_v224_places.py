@@ -87,3 +87,30 @@ def test_best_how_kept():
     rec = AX.extract([{"url": "https://firm.com/a", "role": "home", "text": "Serving Katy today."},
                       {"url": "https://firm.com/b", "role": "home", "text": "AC repair in Katy, TX"}])
     assert _names(rec)["katy"] == "with TX"
+
+
+def test_part_of_longer_name_not_counted():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Serving West University Place, Rice Military, Upper Kirby and Washington Avenue"}])
+    n = _names(rec)
+    assert "west university place" in n and "rice military" in n and "washington avenue" in n
+    assert not {"west", "rice", "kirby", "washington"} & set(n)
+
+
+def test_common_word_towns_need_tx():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Call today. Best service, home comfort. Areas we serve: Katy, Cool, Spring, Tomball"}])
+    n = _names(rec)
+    assert "call" not in n and "best" not in n and "comfort" not in n and "cool" not in n
+    assert {"katy", "spring", "tomball"} <= set(n)
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home", "text": "AC repair in Comfort, TX"}])
+    assert _names(rec) == {"comfort": "with TX"}
+
+
+def test_houston_neighbourhoods_and_heading_words():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Proudly Serving Downtown, Midtown, Montrose, Greater Heights and the Galleria\n"
+                               "Katy AC Repair\nMemorial Day Sale"}])
+    n = _names(rec)
+    assert {"downtown", "midtown", "montrose", "greater heights", "galleria"} <= set(n)
+    assert "memorial" not in n
