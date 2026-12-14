@@ -23,6 +23,10 @@ latest OpenAI API and Meta Model API runs and stores each reply as the run's nex
 With RUN_TASK=yelp_trial, it looks up a few Houston firms through the Yelp Places API and prints
 the outcomes (orchestrator/yelp_trial.py; RUN_TRIAL_LIMIT, default 3; nothing is written to the database).
 
+With RUN_TASK=area_read and RUN_QUERY_ID, it reads the places the websites of that query's firms name, without
+auditing them (Spec v2.24 s.13; orchestrator/area_read.py): firm_registry -> area_read -> site_extractions.
+Firms with a place record newer than 14 days are skipped unless RUN_FIRM_IDS names them.
+
 RUN_SCOPE=all_audited audits every pilot firm (also those already audited under any task of the same town
 and ZIP), and RUN_BATCH=k/n runs one slice of the list; RUN_FIRM_IDS, when set, overrides both.
 
@@ -35,6 +39,7 @@ a Railway volume if one is mounted; otherwise /tmp/runs, which is lost when the 
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -175,6 +180,38 @@ def run(query_id):
     return 0
 
 
+
+def area_read(query_id):
+    """Spec v2.24 s.13: read the places the websites of a query's firms name, without auditing them.
+    RUN_FIRM_IDS reads those firms whatever the age of their record; otherwise RUN_SCOPE and RUN_BATCH
+    pick the firms as for an audit run, and firms with a place record newer than 14 days are skipped."""
+    if not query_id:
+        print("area_read needs RUN_QUERY_ID (for example hvac-houston-77002-t2)")
+        return 2
+    py = sys.executable
+    stamp = time.strftime("%Y-%m-%d-%H%M")
+    runs = os.environ.get("RUNS_DIR") or ("/data/runs" if os.path.isdir("/data") else "/tmp/runs")
+    out_dir = os.path.join(runs, "area-read-%s-%s" % (stamp, query_id))
+    os.makedirs(out_dir, exist_ok=True)
+    registry = os.path.join(out_dir, "firms-%s.json" % query_id)
+    ids = os.environ.get("RUN_FIRM_IDS", "").strip()
+    scope = os.environ.get("RUN_SCOPE", "").strip()
+    batch = os.environ.get("RUN_BATCH", "").strip()
+    steps = [[py, os.path.join(HERE, "firm_registry.py"), "--query-id", query_id, "--out", registry]
+             + (["--firm-ids", ids] if ids else [])
+             + (["--scope", scope] if scope and not ids else [])
+             + (["--batch", batch] if batch and not ids else []),
+             [py, os.path.join(HERE, "area_read.py"), "--registry", registry, "--out-dir", out_dir]
+             + (["--force"] if ids else [])]
+    for step in steps:
+        print("running: %s" % " ".join(os.path.basename(s) if s.startswith("/") else s for s in step[1:]))
+        code = subprocess.call(step, cwd=HERE)
+        if code != 0:
+            print("step failed with exit code %d" % code)
+            return code
+    return 0
+
+
 if __name__ == "__main__":
     task = os.environ.get("RUN_TASK", "").strip()
     if task in ("openai_shopping_query", "meta_shopping_query"):
@@ -194,5 +231,7 @@ if __name__ == "__main__":
     if task == "reader_trial":
         import reader_trial
         sys.exit(reader_trial.main())
+    if task == "area_read":
+        sys.exit(area_read(os.environ.get("RUN_QUERY_ID", "").strip()))
     qid = os.environ.get("RUN_QUERY_ID", "").strip()
     sys.exit(run(qid) if qid else self_check())

@@ -109,6 +109,10 @@ def main():
     with connect() as con, con.cursor() as cur:
         cur.execute("select public.%s(%%s::jsonb)" % fn, (json.dumps(bundle, ensure_ascii=False),))
         result = cur.fetchone()[0]
+        if args.kind == "audits":
+            # Spec v2.24 s.13: the places each audit's pages name, linked to the audit just loaded.
+            import load_places
+            result["places"] = load_places.load(cur, args.folder, os.path.basename(os.path.normpath(args.folder)))
         if closed:
             print("closed firms: %d status set, %d queued for review" % record_closed(cur, closed))
         con.commit()

@@ -1,0 +1,89 @@
+"""Spec v2.24 s.13: places named on the firm's website (stored, not scored)."""
+from aisharc_harness.rules import area_extract as AX
+
+
+def _names(rec):
+    return {p["norm"]: p["how"] for p in rec["sa_places"]}
+
+
+def test_list_of_places_counts():
+    rec = AX.extract([{"url": "https://firm.com/service-area", "role": "area",
+                       "text": "Areas we serve\nKaty, Cypress, Sugar Land, Pearland and Spring"}])
+    n = _names(rec)
+    for p in ("katy", "cypress", "sugar land", "pearland", "spring"):
+        assert p in n
+
+
+def test_person_name_and_lower_case_word_do_not_count():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Our technician Allen fixed the unit. Call for home comfort and energy savings."}])
+    assert _names(rec) == {}
+
+
+def test_service_wording_single_place():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Proudly serving Houston since 1998."}])
+    assert _names(rec) == {"houston": "service wording"}
+
+
+def test_place_with_tx():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home", "text": "Same-day AC repair in Katy, TX."}])
+    assert _names(rec)["katy"] == "with TX"
+
+
+def test_zip_in_phone_address_and_price_not_counted():
+    rec = AX.extract([{"url": "https://firm.com/contact", "role": "contact",
+                       "text": "Call (713) 770-0201. Visit 1234 Main St, Houston, TX 77002. Tune-up $77049 off."}])
+    assert rec["sa_zips_explicit"] == []
+    assert rec["address_city"] == "Houston" and rec["address_zip"] == "77002"
+    # the address alone does not make Houston a service-area place
+    assert "houston" not in _names(rec)
+
+
+def test_zip_list_counts():
+    rec = AX.extract([{"url": "https://firm.com/zips", "role": "area",
+                       "text": "ZIP codes we serve: 77002, 77003, 77004, 77005"}])
+    assert rec["sa_zips_explicit"] == ["77002", "77003", "77004", "77005"]
+
+
+def test_region_word_is_not_a_place():
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home",
+                       "text": "Serving Greater Houston and surrounding areas."}])
+    assert _names(rec) == {}
+    assert "Greater Houston" in (rec["sa_unnamed_wording"] or "")
+    assert rec["sa_unnamed_extra"] is True
+
+
+def test_json_ld_area_served():
+    html = ('<script type="application/ld+json">{"@type":"HVACBusiness","areaServed":["Katy, TX",'
+            '{"@type":"City","name":"Bellaire"},"Harris County","77002"],'
+            '"address":{"streetAddress":"1 Elm St","addressLocality":"Houston","postalCode":"77007"}}</script>')
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home", "html": html, "text": ""}])
+    n = _names(rec)
+    assert n["katy"] == "json-ld" and n["bellaire"] == "json-ld"
+    assert rec["sa_counties"] == ["harris"]
+    assert rec["sa_zips_explicit"] == ["77002"]
+    assert rec["address_city"] == "Houston" and rec["address_source"] == "json-ld"
+
+
+def test_url_slug():
+    html = ('<a href="/areas-we-serve/katy-tx/">Katy</a> <a href="/ac-repair-sugar-land">x</a> '
+            '<a href="/areas-we-serve/high-ridge/">x</a> <a href="https://other.com/areas/cypress">x</a> '
+            '<a href="/blog/allen">x</a>')
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home", "html": html, "text": "Welcome"}],
+                     home_url="https://firm.com/")
+    n = _names(rec)
+    assert n.get("katy") == "url slug" and n.get("sugar land") == "url slug"
+    assert "ridge" not in n and "cypress" not in n and "allen" not in n
+
+
+def test_area_page_line():
+    rec = AX.extract([{"url": "https://firm.com/locations", "role": "area",
+                       "text": "Our locations\nTomball\nwe also cover more"}])
+    assert _names(rec) == {"tomball": "area page line"}
+
+
+def test_best_how_kept():
+    rec = AX.extract([{"url": "https://firm.com/a", "role": "home", "text": "Serving Katy today."},
+                      {"url": "https://firm.com/b", "role": "home", "text": "AC repair in Katy, TX"}])
+    assert _names(rec)["katy"] == "with TX"
