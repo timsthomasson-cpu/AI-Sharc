@@ -123,3 +123,10 @@ def test_places_joined_by_spaces_still_count():
     n = _names(rec)
     assert {"bellaire", "west university place", "katy", "cypress", "pearland"} <= set(n)
     assert "west" not in n
+
+
+def test_malformed_link_is_skipped():
+    html = '<a href="http://[request-service-menu-url]/x">x</a> <a href="/areas-we-serve/katy-tx/">Katy</a>'
+    rec = AX.extract([{"url": "https://firm.com/", "role": "home", "html": html, "text": "Welcome"}],
+                     home_url="https://firm.com/")
+    assert _names(rec) == {"katy": "url slug"}
