@@ -9,7 +9,10 @@ Checks (Spec v2.21 §13): filename pattern, query_id pattern, checked_at ISO 860
 offset equal to the filename timestamp, vendor/product/spec_version present, the row counts for the
 file's spec_version, controlled vocabulary, a source URL on every Item row except Not accessible /
 Not completed.
-  * spec_version '2.21' (new audits, Spec v2.21): 51 rows (7 Category result / 26 Item / 18 Ranking
+  * spec_version '2.25' (new audits, Spec v2.25): 57 rows (7 Category result / 32 Item / 18 Ranking
+    Suggestion; six new Items, points allocation v5); Item rows may carry Gap side / Gap reason (§4.3 rule
+    2b) and the run block strong_listing (§5).
+  * spec_version '2.21' (Spec v2.21 to v2.24): 51 rows (7 Category result / 26 Item / 18 Ranking
     Suggestion; S17 Facebook pages added). spec_version '2.19' (audits under v2.19 and v2.20, graded
     and ranked until the firm is re-audited): 50 rows (7 Category result / 26 Item / 17 Ranking
     Suggestion; C1.3 retired). spec_version '2.15' (audits run under v2.15 to v2.18, still graded and
@@ -38,17 +41,18 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("item", "Item"), ("result", "Item result"), ("source_url", "Source URL"), ("evidence_note", "Evidence note"),
         ("why_it_matters", "Why it matters"), ("website_change", "Website change"), ("listing_change", "Listing change"),
         ("operational_change", "Operational change"), ("fix_priority", "Fix priority"), ("counts_toward", "Counts toward"),
-        ("populates", "Populates")]
+        ("populates", "Populates"), ("gap_side", "Gap side"), ("gap_reason", "Gap reason")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
-CURRENT_VERSION = "2.21"
+CURRENT_VERSION = "2.25"
 # Graded (non-historical) versions: v2.14 audits stay graded and ranked, without the v2.15 area cap,
 # until the firm is re-audited under v2.15 (Spec v2.15 §13); v2.15 audits stay graded on points
 # allocation v3 until the firm is re-audited under v2.19 (Spec v2.19 §13); v2.19 audits (no S17 row,
 # same points) stay graded until the firm is re-audited under v2.21 (Spec v2.21 §13).
-GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21")
+GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21", "2.25")
 HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-ROW_COUNTS = {"2.21": (51, {"Category result": 7, "Item": 26, "Ranking Suggestion": 18}),
+ROW_COUNTS = {"2.25": (57, {"Category result": 7, "Item": 32, "Ranking Suggestion": 18}),
+              "2.21": (51, {"Category result": 7, "Item": 26, "Ranking Suggestion": 18}),
               "2.19": (50, {"Category result": 7, "Item": 26, "Ranking Suggestion": 17}),
               "2.15": (51, {"Category result": 7, "Item": 27, "Ranking Suggestion": 17}),
               "2.14": (48, {"Category result": 7, "Item": 27, "Ranking Suggestion": 14})}
@@ -174,6 +178,9 @@ def main(run_dir, out):
                         "no_readable_website": bool(r.get("no_readable_website")) if current else False,
                         "access_reason": (r.get("access_reason") or None) if current else None,
                         "identity_not_confirmed": bool(r.get("identity_not_confirmed")) if current else False,
+                        # Spec v2.25 §5: strong listing for a firm with no readable website (null otherwise).
+                        "strong_listing": r.get("strong_listing") in (True, "yes"),
+                        "strong_listing_platform": r.get("strong_listing_platform"),
                         "historical": not current},
             "rows": [{k: x.get(src) for k, src in COLS} for x in d["rows"]],
             "delivery_check": json.loads(dc.read_bytes()) if dc else None,

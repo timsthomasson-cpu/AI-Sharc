@@ -52,6 +52,28 @@ def rows_v214(points):
     return out
 
 
+def rows_v225(points, nrw_gap=False):
+    """57 rows (7/32/18), Spec v2.25 §13."""
+    out, seq = [], 0
+    for _ in range(32):
+        seq += 1
+        r = {"seq_no": seq, "row_type": "Item", "item": "Item %d" % seq, "result": "Pass",
+             "source_url": "https://example.com/"}
+        if nrw_gap and seq == 1:
+            r.update(result="Missing", gap_side="firm", gap_reason="NO-WEBSITE")
+        out.append(r)
+    cats = [(points, 9), (0, 42), (0, 8), (0, 15), (0, 4), (0, 8), (0, 14)]
+    for got, of in cats:
+        seq += 1
+        out.append({"seq_no": seq, "row_type": "Category result", "item": "Category %d" % seq,
+                    "result": "%d of %d points" % (got, of)})
+    for _ in range(18):
+        seq += 1
+        out.append({"seq_no": seq, "row_type": "Ranking Suggestion", "item": "Suggestion %d" % seq,
+                    "result": "Not checked"})
+    return out
+
+
 def audit(firm, checked_at, points, vendor="AI Sharc", product="harness", unverified=False):
     ts = checked_at[:10].replace("-", "") + "T" + checked_at[11:19].replace(":", "") + checked_at[19:].replace(":", "")
     name = "%s__hvac-houston-77002-t2__aisharc-harness__%s__audit-data.json" % (firm, ts)
@@ -84,6 +106,14 @@ class OfficialAuditSQL(unittest.TestCase):
                  % (BIN, data, cls.dir, PORT, cls.dir))
         cls.sql("create role anon; create role authenticated; create role service_role;")
         for f in MIGRATIONS:
+            # site_extractions and tx_place_names were made in the test database outside the migrations;
+            # minimal stand-ins let the migrations that use them apply here.
+            if os.path.basename(f).startswith("20261214230000"):
+                cls.sql("create table if not exists public.site_extractions (extraction_id bigserial primary key,"
+                        " firm_id text, extracted_at timestamptz default now(), sa_unnamed_wording text);")
+            if os.path.basename(f).startswith("20261215000000"):
+                cls.sql("create table if not exists public.tx_place_names (name text, name_norm text, kind text,"
+                        " zip text);")
             cls.sql(open(f, encoding="utf-8").read())
 
     @classmethod
@@ -153,6 +183,39 @@ class OfficialAuditSQL(unittest.TestCase):
         self.assertIn("audits_v214_harness_only_check", bad.stderr)
         bad = self.sql("update audits set vendor = 'OpenAI' where audit_id = %d" % b, check=False)
         self.assertNotEqual(bad.returncode, 0)
+
+    def test_v225_bands_strong_listing_and_gaps(self):
+        """Spec v2.25 §5, §8, §13: 57 rows; A 60+, B 45-59; no area cap; strong listing lifts a no-website D to C."""
+        def a25(firm, ts, pts, nrw=False, strong=False, inc=False):
+            x = audit(firm, ts, 0)
+            x["audit"].update(spec_version="2.25", no_readable_website=nrw,
+                              access_reason="NO-WEBSITE" if nrw else None, identity_not_confirmed=inc,
+                              strong_listing=strong, strong_listing_platform="google" if strong else None)
+            x["rows"] = rows_v225(pts, nrw_gap=nrw)
+            return x
+        res = self.load([
+            a25("echo", "2026-12-15T10:00:00-06:00", 60),
+            a25("fox", "2026-12-15T10:01:00-06:00", 45),
+            a25("golf", "2026-12-15T10:02:00-06:00", 9, nrw=True, strong=True),
+            a25("hotel", "2026-12-15T10:03:00-06:00", 9, nrw=True),
+            a25("india", "2026-12-15T10:04:00-06:00", 9, nrw=True, strong=True, inc=True),
+        ])
+        self.assertEqual(res["loaded"], 5, res)
+        got = {r[0]: r[1:] for r in self.q(
+            "select firm_id, grade, strong_listing, array_to_string(flags, ',') from audit_summary "
+            "where spec_version = '2.25'")}
+        self.assertEqual(got["echo"][0], "A")
+        self.assertEqual(got["fox"][0], "B")
+        self.assertEqual(got["golf"], ["C", "t", "No readable website,Strong listing"])
+        self.assertEqual(got["hotel"][0], "D")
+        self.assertEqual(got["india"][0], "D")
+        self.assertEqual(self.q("select r.gap_side, r.gap_reason from audit_rows r join audits a using (audit_id) "
+                                "where a.firm_id = 'golf' and r.seq_no = 1"), [["firm", "NO-WEBSITE"]])
+        # 56 rows do not reconcile for 2.25.
+        bad = a25("juliet", "2026-12-15T10:05:00-06:00", 10)
+        bad["rows"] = bad["rows"][:-1]
+        res = self.load([bad])
+        self.assertIn("do not reconcile to 57 (7/32/18)", res["rejected"][0]["reason"])
 
     def test_historical_consolidated_row_untouched(self):
         self.sql("insert into firms (firm_id, name) values ('delta', 'Delta') on conflict do nothing;"

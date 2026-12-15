@@ -6,7 +6,7 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.20 release, 2026-12-11)
+## Live revisions (as of the v2.25 release, 2026-12-15)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-14 | Spec v2.22 (Tim: 'v2.22 draft approved', 2026-12-14; released when Tim merges the release pull request): name-only agent mentions linked when the name matches exactly one firm; one firm's duplicate records merged (Houston pilot first; 13 records merged in the test database 2026-12-14 under the existing merge rule), branches kept apart; a firm keeps all its phone numbers, one match enough for multi-location firms; Meta place several matches resolved by phone or website; Preliminary website lookup by any phone number or email with a one-time code. No point change. | Tim |
 | 2026-12-14 | Spec v2.23 (Tim: approved 2026-12-14; released when Tim merges the release pull request): name aliases in the matching ladder — each part of an agent's name tried, compared without spaces or punctuation; unidentified agent-named records matching an identified firm merged into it. No point change. | Tim |
 | 2026-12-14 | Spec v2.24 (Tim: 'approve v2.24' 2026-12-14; released when Tim merges the release pull request): places named on the firm's website recorded by every audit and by the area_read task (stored, not scored); area pages read 10 + 5. No point change. | Tim |
-| 2026-12-15 | Spec v2.25 (Tim: 'I approve the new rubric and the 4 recommendations above' and 'option 1', 2026-12-15; released when Tim merges the release pull request): points allocation v5 with six new Items (32 Items, 57 rows), bands 60/45/30, area cap retired, strong-listing C for firms with no readable website, read gaps split firm side / AI Sharc side. | Tim |
+| 2026-12-15 | Spec v2.25 (Tim: 'I approve the new rubric and the 4 recommendations above' and 'option 1', 2026-12-15; released by Tim's merge of PR #67, 'merge 67', 2026-12-15): points allocation v5 with six new Items (32 Items, 57 rows), bands 60/45/30, area cap retired, strong-listing C for firms with no readable website, read gaps split firm side / AI Sharc side. | Tim |
 
 ## Open items
 

@@ -32,7 +32,7 @@ def run_block(version="2.14", **over):
     r = {"run_id": "r1", "firm_id": "examplehvac", "firm": "Example HVAC", "query": "Find all HVAC firms ...",
          "query_id": "hvac-houston-77002-t2", "town_zip": "Houston, TX 77002", "checked_at": CHECKED_AT,
          "spec_version": version, "vendor": "AI Sharc", "product": "harness", "evidence_source": "runs/x"}
-    if version in ("2.14", "2.15", "2.19", "2.21"):
+    if version in ("2.14", "2.15", "2.19", "2.21", "2.25"):
         r.update({"no_readable_website": False, "access_reason": None, "identity_not_confirmed": False,
                   "service_type": "residential"})
     r.update(over)
@@ -47,6 +47,22 @@ class BuildBundle(unittest.TestCase):
         with open(os.path.join(d, NAME.replace("__audit-data.json", "__summary.json")), "w") as fh:
             json.dump(summary or {}, fh)
         return b.main(d, os.path.join(tempfile.mkdtemp(), "bundle.json"))
+
+    def test_v225_57_rows_accepted_with_gaps_and_strong_listing(self):
+        # Spec v2.25 §13: 57 rows (7/32/18); gap side and reason per row; strong listing yes/no and platform.
+        rws = rows(7, 32, 18)
+        rws[0].update({"Gap side": "firm", "Gap reason": "NO-WEBSITE"})
+        res = self.build(run_block("2.25", no_readable_website=True, access_reason="NO-WEBSITE",
+                                   strong_listing=True, strong_listing_platform="google"), rws)
+        self.assertEqual(res["rejected"], [])
+        a = res["audits"][0]
+        self.assertEqual(len(a["rows"]), 57)
+        self.assertEqual((a["rows"][0]["gap_side"], a["rows"][0]["gap_reason"]), ("firm", "NO-WEBSITE"))
+        self.assertEqual((a["audit"]["strong_listing"], a["audit"]["strong_listing_platform"]), (True, "google"))
+
+    def test_v225_with_51_rows_rejected(self):
+        res = self.build(run_block("2.25"), rows(7, 26, 18))
+        self.assertIn("expected 57 (7/32/18)", "; ".join(res["rejected"][0]["problems"]))
 
     def test_v221_51_rows_accepted(self):
         # Spec v2.21 §13: 51 rows (7/26/18), S17 Facebook pages added.

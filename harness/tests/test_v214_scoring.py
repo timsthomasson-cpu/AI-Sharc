@@ -1,15 +1,16 @@
-"""Spec v2.14 engine tests, run on the v2.19 engine: points allocation v4
-(v2.19: C1.3 retired, C1.1 and C1.2 9 points), bands, no Grade F, the No
-readable website and identity-not-confirmed caps, 51 rows from v2.21 (50 under v2.19, 51
-under v2.15, 48 under v2.14). The v2.15 area cap and S14-S16 are
-tested in test_v215_area.py.
+"""Spec v2.14 engine tests, run on the v2.25 engine: points allocation v5
+(32 Items; C2.5-C2.8, C5.3, C7.5 added), bands, no Grade F, the No
+readable website and identity-not-confirmed caps, the strong-listing C,
+read-gap side and reason, 57 rows from v2.25 (51 under v2.21, 50 under v2.19,
+51 under v2.15, 48 under v2.14). The v2.15 area cap (2.15-2.21 only) and
+S14-S16 are tested in test_v215_area.py.
 
-Covers: 26 scored Items / 100 points with the v3 (= v4) Category totals; the
-A 65+ / B 50-64 / C 30-49 / D below-30 bands; no F anywhere; the No
+Covers: 32 scored Items / 100 points with the v5 Category totals; the
+A 60+ / B 45-59 / C 30-44 / D below-30 bands; no F anywhere; the No
 readable website rule (website-only Items fail, listing Items scored,
 grade D, flag, firm-side reasons incl. BLOCKED / JS-ONLY only when both
 methods fail); AI Sharc-side reasons unverified (no grade); identity not
-confirmed caps at D; 51 rows (7/26/18) with S1-S17 and C3.2; C1.1 zero
+confirmed caps at D; 57 rows (7/32/18) with S1-S17 and C3.2; C1.1 zero
 reviews Missing; C1.2 needs two figures; C1.4 review volume per platform;
 G6.1-G6.3 per platform; C3.3, C4.5, C4.6 statement checks; S7-S13.
 
@@ -57,6 +58,13 @@ def all_pass_evidence() -> dict:
             "C2.2": {"service_area_page": {"accessible": True, "install_repair_separate": True}},
             "C2.3": {"service_area_page": {"accessible": True, "brands_listed": True}},
             "C2.4": {"service_area_page": {"accessible": True, "phone_and_booking": True}},
+            "C2.5": {"town": "Coppell", "town_named": True},
+            "C2.6": {"searched_zip": "75019",
+                     "nearby_places": ["Irving", "Grapevine", "Lewisville", "Carrollton", "Farmers Branch",
+                                       "Flower Mound", "Southlake", "Addison", "Euless", "Bedford",
+                                       "Valley Ranch"]},
+            "C2.7": {"searched_zip": "75019", "nearby_zips": ["75063"]},
+            "C2.8": {"firm_zip": "75019", "miles": 0.0, "source": "firm list"},
             "C3.1": {"licence": {"published": True, "number": "TACLB00012345E",
                                  "register": {"accessible": True, "active": True}}},
             "G6.1": _listing(),
@@ -80,6 +88,7 @@ def all_pass_evidence() -> dict:
             "C5.1": {"hours": {"accessible": True, "day_by_day": True,
                                "text": "Mon-Fri 8-5, Sat 9-1"}},
             "C5.2": {"hours_consistency": {"accessible": True}},
+            "C5.3": {"h247": True, "text": "24/7 emergency service"},
             "C6.1": {"phones": ["(555) 555-0100"]},
             "C6.2": {"founding_years": {"website": 2010, "google": 2010}},
             "G1": {"names": {"website": "Example Heating",
@@ -91,6 +100,7 @@ def all_pass_evidence() -> dict:
             "C7.3": {"json_ld": {"accessible": True, "present": True}},
             "C7.4": {"sitemap": {"accessible": True, "present": True,
                                  "valid": True, "url": "https://example.com/sitemap.xml"}},
+            "C7.5": {"readable": True},
         },
         "levers": {
             "booking_route": {"accessible": True, "route": "form",
@@ -151,6 +161,18 @@ def _fail(ev: dict, item_id: str) -> None:
         field = {"C2.1": "names_town_zip", "C2.2": "install_repair_separate",
                  "C2.3": "brands_listed", "C2.4": "phone_and_booking"}[item_id]
         it[item_id]["service_area_page"][field] = False
+    elif item_id == "C2.5":
+        it["C2.5"] = {"town": "Coppell", "town_named": False}
+    elif item_id == "C2.6":
+        it["C2.6"] = {"searched_zip": "75019", "nearby_places": ["Irving"]}
+    elif item_id == "C2.7":
+        it["C2.7"] = {"searched_zip": "75019", "nearby_zips": []}
+    elif item_id == "C2.8":
+        it["C2.8"] = {"firm_zip": "77002", "miles": 230.0, "source": "firm list"}
+    elif item_id == "C5.3":
+        it["C5.3"] = {"h247": False}
+    elif item_id == "C7.5":
+        it["C7.5"] = {"readable": False}
     elif item_id == "C3.1":
         it["C3.1"] = {"licence": {"published": False}}
     elif item_id in ("G6.1", "G6.2", "G6.3"):
@@ -216,23 +238,23 @@ def suggestions(r):
 
 
 class TestAllocation(unittest.TestCase):
-    def test_allocation_v4(self):
-        self.assertEqual(len(ITEM_POINTS), 26)
+    def test_allocation_v5(self):
+        self.assertEqual(len(ITEM_POINTS), 32)
         self.assertEqual(sum(ITEM_POINTS.values()), 100)
         self.assertEqual(list(ITEM_CATALOG), list(ITEM_ORDER))
         self.assertEqual(CATEGORY_POINTS, {
-            "Reputation": 22, "Area Coverage": 19, "Credentials and Trust": 12,
-            "Pricing and Warranty": 16, "Hours and Active Status": 7,
-            "Identity and Contact": 11, "Machine Readability": 13})
+            "Reputation": 9, "Area Coverage": 42, "Credentials and Trust": 8,
+            "Pricing and Warranty": 15, "Hours and Active Status": 4,
+            "Identity and Contact": 8, "Machine Readability": 14})
         for cat, pts in CATEGORY_POINTS.items():
             got = sum(ITEM_POINTS[i] for i, (c, _l) in ITEM_CATALOG.items() if c == cat)
             self.assertEqual(got, pts, cat)
-        expected = {"C1.1": 9, "C1.2": 9, "C1.4": 4, "C2.1": 7,
-                    "C2.2": 5, "C2.3": 4, "C2.4": 3, "C3.1": 7, "G6.1": 1,
-                    "G6.2": 1, "G6.3": 1, "C3.3": 2, "C4.2": 6, "C4.3": 3,
-                    "C4.4": 3, "C4.5": 2, "C4.6": 2, "C5.1": 5, "C5.2": 2,
-                    "C6.1": 3, "C6.2": 3, "G1": 5, "C7.1": 3, "C7.2": 3,
-                    "C7.3": 5, "C7.4": 2}
+        expected = {"C1.1": 1, "C1.2": 0, "C1.4": 8, "C2.1": 16, "C2.2": 2, "C2.3": 2,
+                    "C2.4": 1, "C2.5": 2, "C2.6": 8, "C2.7": 5, "C2.8": 6, "C3.1": 3,
+                    "G6.1": 1, "G6.2": 0, "G6.3": 2, "C3.3": 2, "C4.2": 7, "C4.3": 1,
+                    "C4.4": 1, "C4.5": 5, "C4.6": 1, "C5.1": 2, "C5.2": 1, "C5.3": 1,
+                    "C6.1": 0, "C6.2": 8, "G1": 0, "C7.1": 1, "C7.2": 7, "C7.3": 3,
+                    "C7.4": 1, "C7.5": 2}
         self.assertEqual(ITEM_POINTS, expected)
         # Retired: the single G6 Item, C4.1 and C1.3 (codes not reused).
         for retired in ("G6", "C4.1", "C1.3", "C3.2"):
@@ -249,60 +271,58 @@ class TestAllocation(unittest.TestCase):
     def test_website_only_and_listing_sets_partition(self):
         self.assertEqual(WEBSITE_ONLY_ITEMS | LISTING_ITEMS | {"C3.1"}, set(ITEM_ORDER))
         self.assertFalse(WEBSITE_ONLY_ITEMS & LISTING_ITEMS)
-        # Spec s.5: listings can reach 40 points, 47 with C3.1.
-        self.assertEqual(sum(ITEM_POINTS[i] for i in LISTING_ITEMS), 40)
+        # Spec v2.25 s.5: listings can reach 22 points, 25 with C3.1.
+        self.assertEqual(sum(ITEM_POINTS[i] for i in LISTING_ITEMS), 22)
 
     def test_all_pass_is_100_A(self):
         r = score_with_failures(())
         self.assertEqual(r.total_points, 100)
         self.assertEqual(r.grade, "A")
-        self.assertEqual(r.passed_items, 26)
+        self.assertEqual(r.passed_items, 32)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.21")
+        self.assertEqual(r.spec_version, "2.25")
         self.assertEqual(r.flags, [])
 
 
 class TestBands(unittest.TestCase):
     def test_grade_from_points_boundaries(self):
-        for pts, letter in ((100, "A"), (65, "A"), (64, "B"), (50, "B"),
-                            (49, "C"), (30, "C"), (29, "D"), (0, "D")):
+        # Spec v2.25 s.8: A 60+, B 45-59, C 30-44, D below 30.
+        for pts, letter in ((100, "A"), (60, "A"), (59, "B"), (45, "B"),
+                            (44, "C"), (30, "C"), (29, "D"), (0, "D")):
             self.assertEqual(grade_from_points(pts), letter)
 
     def test_band_edges_via_engine(self):
-        # C2.1 stays passed here: failing it caps an A or B at C (Spec v2.15
-        # s.8, tested in test_v215_area.py). C2.2 + C3.3 stand in for its 7.
-        base = ["C1.1", "C1.2", "C2.2", "C3.3", "C3.1", "C7.4"]  # 34 points
-        r = score_with_failures(base + ["G6.1"])                   # 35 lost
-        self.assertEqual((r.total_points, r.grade), (65, "A"))
-        r = score_with_failures(base + ["C4.5"])                   # 36 lost
-        self.assertEqual((r.total_points, r.grade), (64, "B"))
-        more = base + ["C5.1", "C7.3", "C2.3", "G6.3"]             # 49 lost
-        r = score_with_failures(more + ["G6.1"])
-        self.assertEqual((r.total_points, r.grade), (50, "B"))
-        r = score_with_failures(more + ["G6.1", "G6.2"])
-        self.assertEqual((r.total_points, r.grade), (49, "C"))
-        keep = {"C1.1", "C1.2", "C2.1", "C2.2"}   # 9+9+7+5 = 30
+        # No area cap under v2.25, so C2.1 may fail here.
+        base = ["C2.1", "C2.6", "C6.2", "C4.2", "C1.1"]             # 16+8+8+7+1 = 40 lost
+        r = score_with_failures(base)
+        self.assertEqual((r.total_points, r.grade), (60, "A"))
+        r = score_with_failures(base + ["C4.3"])                    # 41 lost
+        self.assertEqual((r.total_points, r.grade), (59, "B"))
+        more = base + ["C1.4", "C7.2"]                              # 55 lost
+        r = score_with_failures(more)
+        self.assertEqual((r.total_points, r.grade), (45, "B"))
+        r = score_with_failures(more + ["C7.1"])                    # 56 lost
+        self.assertEqual((r.total_points, r.grade), (44, "C"))
+        keep = {"C2.1", "C2.6", "C2.8"}   # 16+8+6 = 30
         r = score_with_failures([i for i in ITEM_POINTS if i not in keep])
-        self.assertEqual(r.total_points, 30)
-        self.assertEqual(r.grade, "C")
-        keep = {"C1.1", "C1.2", "C2.1", "C2.3"}   # 29
+        self.assertEqual((r.total_points, r.grade), (30, "C"))
+        keep = {"C2.1", "C2.6", "C2.7"}   # 29
         r = score_with_failures([i for i in ITEM_POINTS if i not in keep])
-        self.assertEqual(r.total_points, 29)
-        self.assertEqual(r.grade, "D")
+        self.assertEqual((r.total_points, r.grade), (29, "D"))
 
 
 class TestRows(unittest.TestCase):
-    def test_51_rows(self):
+    def test_57_rows(self):
         r = score_with_failures(())
-        self.assertEqual(len(r.rows), 51)
+        self.assertEqual(len(r.rows), 57)
         types = [x.row_type for x in r.rows]
         self.assertEqual(types.count("Category result"), 7)
-        self.assertEqual(types.count("Item"), 26)
+        self.assertEqual(types.count("Item"), 32)
         self.assertEqual(types.count("Ranking Suggestion"), 18)
         self.assertEqual(types.count("Gate"), 0)
         self.assertEqual([x.item_id for x in r.rows if x.row_type == "Item"],
                          list(ITEM_ORDER))
-        self.assertEqual([x.seq for x in r.rows], list(range(1, 52)))
+        self.assertEqual([x.seq for x in r.rows], list(range(1, 58)))
         sugg = [x for x in r.rows if x.row_type == "Ranking Suggestion"]
         self.assertEqual([x.code for x in sugg[:17]],
                          ["S%d" % n for n in range(1, 18)])
@@ -311,19 +331,19 @@ class TestRows(unittest.TestCase):
                          "C3.2 BBB accreditation and rating consistent with bbb.org")
         cat_rows = [x for x in r.rows if x.row_type == "Category result"]
         self.assertEqual([x.result for x in cat_rows],
-                         ["22 of 22 points", "19 of 19 points", "12 of 12 points",
-                          "16 of 16 points", "7 of 7 points", "11 of 11 points",
-                          "13 of 13 points"])
+                         ["9 of 9 points", "42 of 42 points", "8 of 8 points",
+                          "15 of 15 points", "4 of 4 points", "8 of 8 points",
+                          "14 of 14 points"])
         # No row ever carries F, and C4.1 is not a row.
         self.assertFalse(any(x.result == "F" for x in r.rows))
         self.assertNotIn("C4.1", [x.item_id for x in r.rows])
 
     def test_item_rows_carry_points(self):
-        r = score_with_failures(["C1.2"])
+        r = score_with_failures(["C1.4"])
         by = items(r)
-        self.assertEqual((by["C1.1"].points, by["C1.1"].points_available), (9, 9))
-        self.assertEqual((by["C1.2"].points, by["C1.2"].points_available), (0, 9))
-        self.assertEqual(r.category_scores["Reputation"], 13)
+        self.assertEqual((by["C1.1"].points, by["C1.1"].points_available), (1, 1))
+        self.assertEqual((by["C1.4"].points, by["C1.4"].points_available), (0, 8))
+        self.assertEqual(r.category_scores["Reputation"], 1)
 
 
 class TestWebsiteAccess(unittest.TestCase):
@@ -338,16 +358,20 @@ class TestWebsiteAccess(unittest.TestCase):
         self.assertEqual(r.grade, "D")
         self.assertIn("No readable website", r.flags)
         self.assertFalse(r.unverified)
-        self.assertEqual(len(r.rows), 51)
+        self.assertEqual(len(r.rows), 57)
         by = items(r)
         for iid in WEBSITE_ONLY_ITEMS:
             self.assertEqual(by[iid].result, "Not accessible", iid)
             self.assertEqual(by[iid].points, 0, iid)
+            # Spec v2.25 rule 2b: a website the firm does not have is a firm-side gap.
+            self.assertEqual((by[iid].gap_side, by[iid].gap_reason), ("firm", reason), iid)
         for iid in LISTING_ITEMS:
             self.assertEqual(by[iid].result, "Pass", iid)
-        # Listing Items 40 + C3.1 (readable on a listing + register) 7.
-        self.assertEqual(r.total_points, 47)
-        self.assertEqual(r.points_grade, "C")   # the cap matters
+            self.assertIsNone(by[iid].gap_side, iid)
+        # Listing Items 22 + C3.1 (readable on a listing + register) 3 (v2.25).
+        self.assertEqual(r.total_points, 25)
+        self.assertEqual(r.points_grade, "D")
+        self.assertEqual(r.strong_listing, "no")
         for x in r.rows:
             # S17 Facebook pages is decided from listings, so it is kept (v2.21).
             if x.row_type == "Ranking Suggestion" and x.lever_id != "facebook_pages":
@@ -380,6 +404,45 @@ class TestWebsiteAccess(unittest.TestCase):
                            has_website=True, rendered_failed=True))
         self.assert_flagged(r, "JS-ONLY")
 
+    def test_strong_listing_graded_c(self):
+        # Spec v2.25 s.5: a confirmed Google listing with 4.5+ on 100+ reviews.
+        ev = self._ev(has_website=False, readable=False)
+        ev["strong_listing"] = {"google": {"rating": 4.8, "reviews": 250}}
+        r = score(ev)
+        self.assertTrue(r.no_readable_website)
+        self.assertEqual((r.grade, r.strong_listing, r.strong_listing_platform), ("C", "yes", "google"))
+        self.assertIn("strong Google Business Profile listing", r.grade_cap_reason)
+        self.assertNotIn("4.8", r.grade_cap_reason)   # the figures are never written out
+        d = r.as_dict()
+        self.assertEqual((d["strong_listing"], d["strong_listing_platform"]), ("yes", "google"))
+
+    def test_strong_listing_thresholds(self):
+        for figs in ({"rating": 4.4, "reviews": 500}, {"rating": 4.9, "reviews": 99}):
+            ev = self._ev(has_website=False, readable=False)
+            ev["strong_listing"] = {"google": figs}
+            r = score(ev)
+            self.assertEqual((r.grade, r.strong_listing), ("D", "no"), figs)
+
+    def test_strong_listing_needs_a_confirmed_listing(self):
+        ev = self._ev(has_website=False, readable=False)
+        ev["items"]["G6.3"] = {"status": "absent", "search": "test search"}
+        ev["strong_listing"] = {"yelp": {"rating": 4.9, "reviews": 300}}
+        self.assertEqual(score(ev).grade, "D")
+        ev = self._ev(has_website=False, readable=False)
+        ev["strong_listing"] = {"yelp": {"rating": 4.9, "reviews": 300}}
+        r = score(ev)
+        self.assertEqual((r.grade, r.strong_listing_platform), ("C", "yelp"))
+
+    def test_strong_listing_not_for_a_readable_website(self):
+        ev = all_pass_evidence()
+        for iid in ITEM_POINTS:
+            if iid not in ("C2.1",):
+                _fail(ev, iid)
+        ev["strong_listing"] = {"google": {"rating": 4.9, "reviews": 900}}
+        r = score(ev)
+        self.assertEqual(r.grade, "D")
+        self.assertIsNone(r.strong_listing)
+
     def test_blocked_rendered_not_attempted_is_unverified(self):
         r = score(self._ev(unreadable=False, reason="BLOCKED", readable=False,
                            has_website=True, rendered_failed=False))
@@ -402,7 +465,7 @@ class TestWebsiteAccess(unittest.TestCase):
             self.assertTrue(r.unverified)
             self.assertEqual(r.unverified_reason, reason)
             self.assertEqual(r.total_points, 0)
-            self.assertEqual(len(r.rows), 51)
+            self.assertEqual(len(r.rows), 57)
             self.assertIsNone(r.access_reason)
 
     def test_unknown_reason_both_failed_is_unverified(self):
@@ -513,7 +576,7 @@ class TestReputation(unittest.TestCase):
             "meta": {"accessible": True, "rating": 4.8, "count": 1},
             "google": {"accessible": False}}})
         self.assertEqual(row.result, "Pass with warning")
-        self.assertEqual(row.points, 9)
+        self.assertEqual(row.points, 1)
 
     def test_c12_needs_two_figures(self):
         row = self._c1("C1.2", {"website_rating": None, "rating_platforms": {
@@ -537,7 +600,7 @@ class TestReputation(unittest.TestCase):
         ok = self._c1("C1.4", {"review_platforms": {
             "google": {"accessible": True, "count": 100, "identity_match": True},
             "yelp": {"accessible": True, "count": 3, "identity_match": True}}})
-        self.assertEqual((ok.result, ok.points), ("Pass", 4))
+        self.assertEqual((ok.result, ok.points), ("Pass", 8))
         # Counts are not added together: 60 + 60 is not 100.
         row = self._c1("C1.4", {"review_platforms": {
             "meta": {"accessible": True, "count": 60, "identity_match": True},
@@ -589,8 +652,8 @@ class TestListingItems(unittest.TestCase):
 
     def test_each_platform_one_point(self):
         r = score_with_failures(["G6.1", "G6.3"])
-        self.assertEqual(r.category_scores["Credentials and Trust"], 10)
-        self.assertEqual(items(r)["G6.2"].points, 1)
+        self.assertEqual(r.category_scores["Credentials and Trust"], 5)   # 8 - 1 - 2 (v2.25)
+        self.assertEqual(items(r)["G6.2"].points, 0)                       # G6.2 0 points (v2.25)
 
 
 class TestStatementItems(unittest.TestCase):
@@ -775,7 +838,7 @@ class TestCarriedRules(unittest.TestCase):
     def test_g1_real_word_difference_fails(self):
         r = score_with_failures(["G1"])
         self.assertEqual(items(r)["G1"].result, "Missing")
-        self.assertEqual(r.total_points, 95)
+        self.assertEqual(r.total_points, 100)   # G1 0 points (v2.25)
 
     def test_c51_24h_claim_passes(self):
         ev = all_pass_evidence()

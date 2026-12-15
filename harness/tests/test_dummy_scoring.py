@@ -6,7 +6,9 @@ dummy card would show them: C1.4 1,234 Google reviews (Pass), G6.1 Google
 and G6.2 Meta listings matching, G6.3 Yelp not checked (Not confirmed),
 C3.3 'licensed and insured' (Pass), C4.5 no financing stated (Missing),
 C4.6 parts and labour years stated (the card's two install lines, Pass).
-Result (v2.21): 72/100, Grade A, 7 High, 19 passed Items, 51 rows. (The dummy card
+Result (v2.25, points allocation v5): 53/100, Grade B, 12 High, 20 passed
+Items, 57 rows. The v2.25 Items C2.5-C2.8 and C5.3 have no evidence in the
+dummy (Missing); C7.5 passes (a readable website). (v2.21 was 72/100, Grade A.) (The dummy card
 rebuild to Grade C is card work, not a harness change.)
 
 Run: python3 tests/test_dummy_scoring.py   (also collected by pytest)
@@ -20,14 +22,15 @@ from aisharc_harness.rules.engine import score_audit, load_audit_definitions  # 
 
 defs = load_audit_definitions()
 
-EXPECTED = {"grade": "A", "points": 72, "high": 7, "passed": 19,
-            "category_scores": {"Reputation": 13, "Area Coverage": 19,
-                                "Credentials and Trust": 11,
-                                "Pricing and Warranty": 8,
-                                "Hours and Active Status": 7,
-                                "Identity and Contact": 11,
+EXPECTED = {"grade": "B", "points": 53, "high": 12, "passed": 20,
+            "category_scores": {"Reputation": 9, "Area Coverage": 21,
+                                "Credentials and Trust": 6,
+                                "Pricing and Warranty": 3,
+                                "Hours and Active Status": 3,
+                                "Identity and Contact": 8,
                                 "Machine Readability": 3},
-            "failed": ["C1.2", "G6.3", "C4.2", "C4.5", "C7.2", "C7.3", "C7.4"]}
+            "failed": ["C1.2", "C2.5", "C2.6", "C2.7", "C2.8", "G6.3", "C4.2", "C4.5", "C5.3",
+                       "C7.2", "C7.3", "C7.4"]}
 
 _google = {"rating": 4.6, "count": 1234, "accessible": True, "identity_match": True}
 _match = {"name_match": True, "phone_match": True, "category_match": True}
@@ -92,14 +95,14 @@ def run():
 
 def test_dummy_v214():
     r1, r2 = run()
-    assert r1.spec_version == "2.21"
+    assert r1.spec_version == "2.25"
     assert json.dumps(r1.as_dict(), sort_keys=True) == json.dumps(r2.as_dict(), sort_keys=True)
     assert r1.grade == EXPECTED["grade"] and r1.total_points == EXPECTED["points"], (r1.grade, r1.total_points)
     assert r1.high_issues == EXPECTED["high"] and r1.passed_items == EXPECTED["passed"]
     assert r1.category_scores == EXPECTED["category_scores"], r1.category_scores
     failed = [x.item_id for x in r1.rows if x.row_type == "Item" and x.result in ("Missing", "Conflict", "Not accessible")]
     assert failed == EXPECTED["failed"], failed
-    assert len(r1.rows) == 51
+    assert len(r1.rows) == 57
     assert sum(1 for x in r1.rows if x.row_type == "Ranking Suggestion") == 18
     assert {x.item_id: x.result for x in r1.section_4_suggestions} == {"C3.2": "Not checked"}
     assert not r1.flags
@@ -114,5 +117,5 @@ if __name__ == "__main__":
                             if x.row_type == "Item" and x.result in ("Missing", "Conflict", "Not accessible")])
     print("rows:", len(r1.rows))
     test_dummy_v214()
-    print("DUMMY VALIDATION PASSED: %d/100, Grade %s, %d High (Spec v2.14)"
+    print("DUMMY VALIDATION PASSED: %d/100, Grade %s, %d High (Spec v2.25)"
           % (EXPECTED["points"], EXPECTED["grade"], EXPECTED["high"]))

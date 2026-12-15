@@ -66,7 +66,7 @@ EVIDENCE_BACKED_SUGGESTIONS = {
 }
 
 
-AIRTRON_EXPECTED = {"grade": "C", "points": 41, "high": 16, "passed": 10}
+AIRTRON_EXPECTED = {"grade": "C", "points": 37, "high": 21, "passed": 11}  # Spec v2.25 points v5
 
 
 def airtron_evidence() -> dict:
@@ -195,8 +195,8 @@ def main() -> None:
     print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
     print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
     print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
-    assert result.spec_version == "2.21"
-    assert len(result.rows) == 51
+    assert result.spec_version == "2.25"
+    assert len(result.rows) == 57
     assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
     assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points
     assert result.high_issues == AIRTRON_EXPECTED["high"], result.high_issues
