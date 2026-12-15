@@ -2816,8 +2816,13 @@ def places_record(firm: dict, pages) -> dict:
     from aisharc_harness.rules import area_extract as AX
     if pages and (pages.get("home_text") or pages.get("home_html")):
         page_list, failed = AX.pages_from_audit(pages)
-        rec = AX.extract(page_list, failed, pages.get("home_url") or "")
-        rec["note"] = None
+        try:
+            rec = AX.extract(page_list, failed, pages.get("home_url") or "")
+            rec["note"] = None
+        except Exception as exc:  # reading places never stops an audit or a run
+            rec = {"extractor_version": AX.EXTRACTOR_VERSION, "pages_read": len(page_list), "pages_failed": failed,
+                   "sa_places": None, "sa_counties": None, "sa_zips_explicit": None,
+                   "note": "no place data: place reading failed (%s)" % type(exc).__name__}
     else:
         rec = {"extractor_version": AX.EXTRACTOR_VERSION, "pages_read": 0, "pages_failed": 0,
                "sa_places": None, "sa_counties": None, "sa_zips_explicit": None,

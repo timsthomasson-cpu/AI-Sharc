@@ -285,9 +285,17 @@ def extract(pages: List[Dict[str, Any]], pages_failed: int = 0, home_url: str = 
                         addresses.append(rec)
 
         # Page addresses: this page's own and every same-site link.
-        hrefs = [url] + [urllib.parse.urljoin(url, h.strip()) for h, _ in LINK.findall(html)]
+        hrefs = [url]
+        for h, _ in LINK.findall(html):
+            try:
+                hrefs.append(urllib.parse.urljoin(url, h.strip()))
+            except ValueError:  # a malformed link (for example http://[placeholder]/) is skipped
+                continue
         for h in hrefs:
-            p = _slug_place(h, host, L)
+            try:
+                p = _slug_place(h, host, L)
+            except ValueError:
+                continue
             if p:
                 add_place(p, p.title(), "url slug", h.split("?")[0])
 
