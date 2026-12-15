@@ -70,7 +70,10 @@ def pick_model(cfg, provider):
         return chosen
     try:
         ids = {m.get("id") for m in call(cfg, "GET", "/models").get("data", [])}
-    except ApiError:
+        # The model list this key can see (ids only; never the key), so a "model not found" can be traced.
+        print("%s %s/models: %d model(s): %s" % (provider, cfg["api"], len(ids), ", ".join(sorted(i for i in ids if i)) or "none"))
+    except (ApiError, urllib.error.URLError) as exc:
+        print("%s %s/models could not be read: %s" % (provider, cfg["api"], str(exc)[:300]))
         ids = set()
     for m in cfg["models"]:
         if m in ids or any(i and i.endswith("/" + m) for i in ids):
@@ -123,7 +126,12 @@ def ask(cfg, model, text, history, prev, use_location):
 def main():
     from db import connect
     provider = os.environ.get("PROVIDER", "openai").strip() or "openai"
-    cfg = PROVIDERS[provider]
+    cfg = dict(PROVIDERS[provider])
+    # META_API_BASE / OPENAI_API_BASE override the endpoint (Meta support, 15 Dec: the key's API may be
+    # https://api.llama.com/v1 rather than https://api.meta.ai/v1; keys are not interchangeable).
+    base = os.environ.get("%s_API_BASE" % provider.upper(), "").strip().rstrip("/")
+    if base:
+        cfg["api"] = base
     model = pick_model(cfg, provider)
     qids = [q.strip() for q in os.environ.get("QUERY_IDS", "").split(",") if q.strip()] or \
         ["hvac-houston-77002-t1", "hvac-houston-77002-t2", "hvac-houston-77002-t3"]
