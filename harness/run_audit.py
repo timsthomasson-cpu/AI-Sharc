@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""AI Sharc harness — full audit runner (Spec v2.21).
+"""AI Sharc harness — full audit runner (Spec v2.25).
 
-Bridges the evidence fetchers to the rules engine for all 51 rows per firm
-(Spec v2.21 s.13: 7 Category results, 26 Items, 18 Ranking Suggestions —
+Bridges the evidence fetchers to the rules engine for all 57 rows per firm
+(Spec v2.25 s.13: 7 Category results, 32 Items, 18 Ranking Suggestions —
 S1 to S17 and C3.2 BBB accreditation and rating consistent with bbb.org).
-New audits record spec_version '2.21'. v2.21: S17 Facebook pages (the Meta
+New audits record spec_version '2.25'. v2.25: points allocation v5 (32 Items;
+C2.5-C2.8 area Items from the place record and tx_zips, C5.3 24-hour service,
+C7.5 readable website), bands A 60+/B 45+/C 30+, area cap retired, the
+strong-listing C for a firm with no readable website, read-gap side and reason
+on each Item not read, and a third Google search by name and street. v2.21: S17 Facebook pages (the Meta
 place's page and the website's Facebook links, listed with fixes). v2.19: C1.3 retired, C1.1 and C1.2
 9 points; bbb.org is not read and C3.2 carries the BBB profile link. v2.15: C2.1 counts the town and ZIP
 on any page read, including service-area, location and ZIP-list pages found
@@ -104,8 +108,8 @@ RUN_TIME = _RUN_NOW.strftime("%H%M")
 CHECKED_AT = _RUN_NOW.isoformat(timespec="seconds")
 FILENAME_TIMESTAMP = _RUN_NOW.strftime("%Y%m%dT%H%M%S%z")
 RUN_ID = "%s-%s-v%s" % (RUN_DATE, RUN_TIME, ENGINE_SPEC_VERSION.replace(".", ""))  # Dynamic run id: date + time + spec version (e.g. -v219; "-v214" was hardcoded until 2026-12-11, so v2.15 audits carried it too; was "-v26" before). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
-# Spec v2.19 s.13: new audits record spec_version '2.19' with 50 rows
-# (0/7/26/17; C1.3 retired). v2.15 audits had 51 rows (0/7/27/17), v2.14 audits 48 rows (0/7/27/14). Audits stamped 2.1-2.6
+# Spec v2.25 s.13: new audits record spec_version '2.25' with 57 rows (0/7/32/18). v2.21 audits had 51
+# rows (0/7/26/18); v2.19 audits 50 rows (0/7/26/17; C1.3 retired). v2.15 audits had 51 rows (0/7/27/17), v2.14 audits 48 rows (0/7/27/14). Audits stamped 2.1-2.6
 # (36 rows) are test data.
 SPEC_VERSION = ENGINE_SPEC_VERSION
 # Vendor / Product (Tim's decision 2026-11-18): which Shopping Agent
@@ -285,7 +289,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21") and (
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -293,7 +297,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21"):
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
@@ -1885,10 +1889,16 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     # website. gf (Google's figures and wording) is used in memory to
     # decide results and is never written: rows, notes and files carry
     # only the place ID, the per-Item result, the Maps link and checked_at.
+    # Place record (Spec v2.24 s.13), made once here: it gives the street address for the Google
+    # name-and-address search (Spec v2.25 s.13) and the evidence for C2.5 to C2.8 (s.6.11).
+    prec = places_record(firm, pages if (pages and use_site) else None)
+    if pages is not None:
+        pages["_places_record"] = prec
+    street = prec.get("address_street") or (firm.get("address") or "").split(",")[0] or None
     google = google_read_for(
         firm, phones=website_phones if use_site else [],
         websites=[website_url, pages["home_url"] if pages else None]
-        if use_site else [website_url])
+        if use_site else [website_url], street=street)
     gf = google.facts if google.found else {}
     gy["google_read"] = google
     if google.found:
@@ -2373,9 +2383,27 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "facebook_pages": fb_ev,
     }
 
+    # v2.25 Items (Spec s.6.11): searched town, nearby places, nearby ZIP and firm location from the
+    # place record (Spec v2.24 s.13) and the firm list; 24-hour service; readable website.
+    from aisharc_harness.rules.area_items import area_item_evidence
+    if not site_pages:
+        prec = places_record(firm, None)
+    items.update(area_item_evidence(prec, firm.get("town") or TOWN, firm.get("town_zip") or ZIP,
+                                    firm.get("firm_zip")))
+    h247 = bool(emergency and re.search(r"24/7|24[- ]hours?", emergency, re.I))
+    items["C5.3"] = {"h247": h247, "text": emergency if h247 else ""}
+    items["C7.5"] = {"readable": bool(site_pages)}
+    # Strong listing (Spec v2.25 s.5): Google's and Yelp's rating and review count, in memory only; the
+    # engine stores the yes/no and the platform, never the figures.
+    strong_listing = {
+        "google": {"rating": gf.get("rating"), "reviews": gf.get("count")} if gf else {},
+        "yelp": ({"rating": yelp.get("rating"), "reviews": yelp.get("count")}
+                 if yelp.get("accessible") else {}),
+    }
+
     website_ev["closed_flag"] = closed_flag
     evidence = {"website": website_ev, "items": items, "levers": levers,
-                "identity": identity_ev}
+                "identity": identity_ev, "strong_listing": strong_listing}
 
     # Source URL per row (for audit-data.json).
     meta_ref = "Meta place %s" % place_id if place_id else "no Meta listing"
@@ -2416,6 +2444,12 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         "C7.2": home_url,
         "C7.3": "%s; %s" % (home_url, svc_url or "no separate service page") if site_pages else "",
         "C7.4": pages["sitemap"].get("checked_url", "") if site_pages else "",
+        "C2.5": prec.get("sa_source_url") or pages_ref,
+        "C2.6": prec.get("sa_source_url") or pages_ref,
+        "C2.7": prec.get("sa_source_url") or pages_ref,
+        "C2.8": "firm list" if firm.get("firm_zip") else (prec.get("address_url") or "firm list"),
+        "C5.3": "%s; %s; %s" % (home_url or "no readable website", meta_ref, google_ref),
+        "C7.5": home_url or "no readable website",
         "booking_route": home_url,
         "availability": home_url,
         "price": home_url,
@@ -2623,6 +2657,9 @@ def audit_data_rows(result, firm: dict, source_map: dict,
             "Fix priority": priority,
             "Counts toward": counts,
             "Populates": populates,
+            # Spec v2.25 s.4.3 rule 2b: whose gap a "Not read" Item is (firm / aisharc), and why.
+            "Gap side": row.gap_side,
+            "Gap reason": row.gap_reason,
         })
     return rows
 
@@ -2745,6 +2782,10 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         "no_readable_website": bool(result.no_readable_website),
         "access_reason": result.access_reason if result.no_readable_website else None,
         "identity_not_confirmed": bool(result.identity_not_confirmed),
+        # Spec v2.25 s.5: strong listing (yes / no; None when not applicable) and its platform.
+        # Spec v2.25 s.5: the yes/no and the platform only (never the rating or review figures).
+        "strong_listing": result.strong_listing == "yes",
+        "strong_listing_platform": result.strong_listing_platform if result.strong_listing == "yes" else None,
         # The label names the spec_version the audit is stamped with (it was
         # hardcoded "Spec v2.14" until 2026-12-11, also on v2.15 audits).
         "harness": "run_audit.py (Spec v%s); harness test only — no Report Card issued"
@@ -2805,7 +2846,8 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
             json.dump(delivery, fh, indent=2, sort_keys=False)
     # Places named on the website (Spec v2.24 s.13): stored, not scored.
     with open(os.path.join(out_dir, "%s__places.json" % prefix), "w", encoding="utf-8") as fh:
-        json.dump(places_record(firm, pages), fh, indent=2, sort_keys=False)
+        prec = (pages or {}).get("_places_record") if isinstance(pages, dict) else None
+        json.dump(prec or places_record(firm, pages), fh, indent=2, sort_keys=False)
     return summary
 
 
@@ -2848,7 +2890,7 @@ def validate(defs: Definitions) -> bool:
 
     Dummy (Example Heating, Final Rev 6 evidence, re-scored under Spec
     v2.14 points allocation v3): the figures in test_dummy_scoring.EXPECTED
-    (see EXPECTED; 51 rows under v2.21, deterministic).
+    (see EXPECTED; 57 rows under v2.25, deterministic).
     Airtron (recorded 25 Oct 2026 evidence): the evidence-backed results
     reproduce (C1.1 Missing, C4.2 Not accessible; C3.2 Not checked). The
     two test files are also run as subprocesses so their own assertions
@@ -2887,7 +2929,7 @@ def validate(defs: Definitions) -> bool:
     want = dummy.EXPECTED
     if not (r1.grade == want["grade"] and r1.total_points == want["points"]
             and r1.high_issues == want["high"]
-            and r1.passed_items == want["passed"] and len(r1.rows) == 51
+            and r1.passed_items == want["passed"] and len(r1.rows) == 57
             and deterministic):
         print("DUMMY VALIDATION FAILED")
         ok = False
@@ -2950,7 +2992,7 @@ _GOOGLE_READS: dict = {}
 _CLOSURE_REVIEW: list = []
 
 
-def google_read_for(firm: dict, phones=None, websites=None):
+def google_read_for(firm: dict, phones=None, websites=None, street=None):
     """The firm's Google read (google_places.GoogleRead), cached per firm.
     The firm record's phone and website, plus any read from the website,
     are the place-ID match keys (Spec s.13 'Google place ID')."""
@@ -2963,9 +3005,9 @@ def google_read_for(firm: dict, phones=None, websites=None):
     if read is None:
         read = GP.read_google_listing(firm["name"], town,
                                       firm.get("google_place_id"),
-                                      phones, websites)
+                                      phones, websites, street=street)
     else:
-        read = GP.reresolve(read, firm["name"], town, phones, websites)
+        read = GP.reresolve(read, firm["name"], town, phones, websites, street=street)
     _GOOGLE_READS[fid] = read
     return read
 

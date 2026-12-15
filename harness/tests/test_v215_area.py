@@ -1,4 +1,4 @@
-"""Spec v2.15 tests (changes approved by Tim 2026-12-01): the area cap (s.8),
+"""Spec v2.15 tests (changes approved by Tim 2026-12-01): the area cap (s.8; 2.15-2.21 audits, retired in v2.25),
 C2.1 on any page read (s.6.2), S14-S16 (s.4.3 rule 8, s.9), and the
 harness's area evidence (run_audit.area_evidence).
 
@@ -20,33 +20,28 @@ DEFS = load_audit_definitions()
 
 
 class TestAreaCap(unittest.TestCase):
-    def test_version(self):
-        self.assertEqual(SPEC_VERSION, "2.21")
+    """The area cap applies to 2.15, 2.19 and 2.21 audits; it is retired for 2.25 audits (Spec v2.25 s.8)."""
 
-    def test_a_on_points_capped_at_c(self):
+    def test_version(self):
+        self.assertEqual(SPEC_VERSION, "2.25")
+
+    def test_v225_has_no_area_cap(self):
         r = score_with_failures(["C2.1"])
-        self.assertEqual(r.total_points, 93)
-        self.assertEqual(r.points_grade, "A")
+        self.assertEqual(r.total_points, 84)
+        self.assertEqual((r.points_grade, r.grade), ("A", "A"))
+        self.assertFalse(r.area_not_confirmed)
+        self.assertNotIn(FLAG_AREA_NOT_CONFIRMED, r.flags)
+        self.assertEqual(r.grade_cap_reason, "")
+
+    def test_v221_still_capped_at_c(self):
+        ev = all_pass_evidence()
+        ev["items"]["C2.1"]["service_area_page"]["names_town_zip"] = False
+        r = score_audit("Example Heating", "AC installation and repair", "Coppell, TX 75019",
+                        "2026-11-28", ev, DEFS, spec_version="2.21")
         self.assertEqual(r.grade, "C")
         self.assertTrue(r.area_not_confirmed)
         self.assertIn(FLAG_AREA_NOT_CONFIRMED, r.flags)
         self.assertIn("Grade capped at C: Area not confirmed", r.grade_cap_reason)
-
-    def test_b_on_points_capped_at_c(self):
-        r = score_with_failures(["C2.1", "C1.1", "C1.2", "C3.1", "C4.2"])   # 100 - 7 - 9 - 9 - 7 - 6 (v2.19)
-        self.assertEqual(r.total_points, 62)
-        self.assertEqual(r.grade, "C")
-        r = score_with_failures(["C2.1", "C1.1", "C1.2", "C3.1", "C4.2", "C4.5", "G6.1", "C2.2", "C2.3"])
-        self.assertEqual(r.points_grade, "B")
-        self.assertEqual(r.grade, "C")
-
-    def test_c_and_d_unchanged_but_flagged(self):
-        fails = ["C2.1", "C1.1", "C1.2", "C3.1", "C4.2", "C5.1", "C7.3", "C2.2", "C2.3", "G6.3"]
-        r = score_with_failures(fails)
-        self.assertEqual(r.points_grade, "C")
-        self.assertEqual(r.grade, "C")
-        self.assertIn(FLAG_AREA_NOT_CONFIRMED, r.flags)
-        self.assertEqual(r.grade_cap_reason, "")
 
     def test_pass_has_no_flag(self):
         r = score_with_failures(())

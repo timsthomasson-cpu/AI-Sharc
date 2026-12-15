@@ -1,4 +1,15 @@
-"""AI Sharc rules engine — Spec v2.21 (100-point model, points allocation v4).
+"""AI Sharc rules engine — Spec v2.25 (100-point model, points allocation v5).
+
+v2.25 (decided by Tim 2026-12-15): 32 Items (C2.5 to C2.8, C5.3 and C7.5
+added, scored from the place record and the firm list), points allocation
+v5 (C1.2, G6.2, C6.1 and G1 at 0 points, kept as advice), bands A 60+,
+B 45-59, C 30-44, D below 30, the area cap retired, the strong-listing C
+for a firm with no readable website (a confirmed Google or Yelp listing
+with 4.5 stars or more on 100 reviews or more), and read gaps: every
+"Not read" Item records gap_side (firm / aisharc) and gap_reason (Spec
+s.4.3 rule 2b). New audits are stamped '2.25' with 57 rows (0/7/32/18).
+Below: the v2.21 description, kept as history.
+
 
 Implements the scored audit (26 scored Items in 7 Categories) and the 18
 Ranking Suggestions, as defined in the Audit Specification v2.21 (decided
@@ -60,7 +71,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.21"
+SPEC_VERSION = "2.25"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -85,16 +96,19 @@ FAILED_ITEM_RESULTS = frozenset({MISSING, CONFLICT, NOT_ACCESSIBLE})
 PASSED_ITEM_RESULTS = frozenset({PASS, PASS_WITH_WARNING})
 
 # Grade bands on the 100-point total (Spec s.8). There is no F.
-GRADE_BANDS = [(65, "A"), (50, "B"), (30, "C"), (0, "D")]
+GRADE_BANDS = [(60, "A"), (45, "B"), (30, "C"), (0, "D")]   # v2.25 (65/50/30 until v2.24)
+STRONG_LISTING_GRADE = "C"   # Spec v2.25 s.5
+STRONG_LISTING_MIN_RATING = 4.5
+STRONG_LISTING_MIN_REVIEWS = 100
 CAPPED_GRADE = "D"
 # Area cap (Spec v2.15 s.8): a firm whose C2.1 fails is graded no higher
 # than C for that query; a D on points stays D.
 AREA_CAPPED_GRADE = "C"
 
 # Audit Data row counts (Spec s.13).
-ROWS_TOTAL = 51
+ROWS_TOTAL = 57
 CATEGORY_ROWS = 7
-ITEM_ROWS = 26
+ITEM_ROWS = 32
 SUGGESTION_ROWS = 18
 
 
@@ -158,26 +172,32 @@ CATEGORY_ORDER = (
     "Machine Readability",
 )
 
-# Points allocation v4 (Spec v2.19 s.6, decided by Tim 2026-12-11): v3 with
-# C1.3 retired and C1.1 and C1.2 back to 9. 26 scored Items, 100 points.
+# Points allocation v5 (Spec v2.25 s.6, decided by Tim 2026-12-15): 32 Items,
+# 100 points. C1.2, G6.2, C6.1 and G1 carry 0 points (checked, shown as advice).
 ITEM_POINTS: Dict[str, int] = {
-    "C1.1": 9, "C1.2": 9, "C1.4": 4,
-    "C2.1": 7, "C2.2": 5, "C2.3": 4, "C2.4": 3,
-    "C3.1": 7, "G6.1": 1, "G6.2": 1, "G6.3": 1, "C3.3": 2,
-    "C4.2": 6, "C4.3": 3, "C4.4": 3, "C4.5": 2, "C4.6": 2,
-    "C5.1": 5, "C5.2": 2,
-    "C6.1": 3, "C6.2": 3, "G1": 5,
-    "C7.1": 3, "C7.2": 3, "C7.3": 5, "C7.4": 2,
+    "C1.1": 1, "C1.2": 0, "C1.4": 8,
+    "C2.1": 16, "C2.2": 2, "C2.3": 2, "C2.4": 1,
+    "C2.5": 2, "C2.6": 8, "C2.7": 5, "C2.8": 6,
+    "C3.1": 3, "G6.1": 1, "G6.2": 0, "G6.3": 2, "C3.3": 2,
+    "C4.2": 7, "C4.3": 1, "C4.4": 1, "C4.5": 5, "C4.6": 1,
+    "C5.1": 2, "C5.2": 1, "C5.3": 1,
+    "C6.1": 0, "C6.2": 8, "G1": 0,
+    "C7.1": 1, "C7.2": 7, "C7.3": 3, "C7.4": 1, "C7.5": 2,
 }
 CATEGORY_POINTS: Dict[str, int] = {
-    "Reputation": 22,
-    "Area Coverage": 19,
-    "Credentials and Trust": 12,
-    "Pricing and Warranty": 16,
-    "Hours and Active Status": 7,
-    "Identity and Contact": 11,
-    "Machine Readability": 13,
+    "Reputation": 9,
+    "Area Coverage": 42,
+    "Credentials and Trust": 8,
+    "Pricing and Warranty": 15,
+    "Hours and Active Status": 4,
+    "Identity and Contact": 8,
+    "Machine Readability": 14,
 }
+# Distances for C2.6, C2.7 and C2.8 (Spec v2.25 s.6.11), in miles.
+NEARBY_PLACE_MILES = 25
+NEARBY_PLACE_MIN = 11
+NEARBY_ZIP_MILES = 10
+FIRM_LOCATION_MILES = 10
 
 # Item id -> (Category, Item label), in the Spec s.6 table order (the row
 # order of Audit Data). The row's Item text is "<code> <label>".
@@ -189,6 +209,10 @@ ITEM_CATALOG: Dict[str, tuple] = {
     "C2.2": ("Area Coverage", "Install and repair listed separately on that page"),
     "C2.3": ("Area Coverage", "Brands and system types served on that page"),
     "C2.4": ("Area Coverage", "Unique primary phone and booking route on that page"),
+    "C2.5": ("Area Coverage", "Searched town named on the website"),
+    "C2.6": ("Area Coverage", "11 or more places within 25 miles of the searched ZIP named on the website"),
+    "C2.7": ("Area Coverage", "A ZIP within 10 miles of the searched ZIP named on the website"),
+    "C2.8": ("Area Coverage", "Firm located within 10 miles of the searched ZIP"),
     "C3.1": ("Credentials and Trust", "Single consistent applicable state licence number published"),
     "G6.1": ("Credentials and Trust", "Google Business Profile matches"),
     "G6.2": ("Credentials and Trust", "Meta place matches"),
@@ -201,6 +225,7 @@ ITEM_CATALOG: Dict[str, tuple] = {
     "C4.6": ("Pricing and Warranty", "Warranty: parts and labour years stated"),
     "C5.1": ("Hours and Active Status", "Day-by-day hours readable"),
     "C5.2": ("Hours and Active Status", "Hours, 24-hour, weekend, and emergency status consistent across sources"),
+    "C5.3": ("Hours and Active Status", "24-hour service stated"),
     "C6.1": ("Identity and Contact", "One unique primary phone number everywhere"),
     "C6.2": ("Identity and Contact", "Founding year and business lineage consistent across sources"),
     "G1": ("Identity and Contact", "Exact name"),
@@ -208,6 +233,7 @@ ITEM_CATALOG: Dict[str, tuple] = {
     "C7.2": ("Machine Readability", "Key facts readable without JavaScript"),
     "C7.3": ("Machine Readability", "LocalBusiness structured data"),
     "C7.4": ("Machine Readability", "Sitemap"),
+    "C7.5": ("Machine Readability", "Readable website"),
 }
 ITEM_ORDER = tuple(ITEM_CATALOG)
 
@@ -216,14 +242,14 @@ ITEM_ORDER = tuple(ITEM_CATALOG)
 # points. C3.1 is scored as usual: it fails on its own rule unless the
 # licence number is readable elsewhere (a listing) and on the register.
 WEBSITE_ONLY_ITEMS = frozenset({
-    "C2.1", "C2.2", "C2.3", "C2.4", "C3.3",
+    "C2.1", "C2.2", "C2.3", "C2.4", "C2.5", "C2.6", "C2.7", "C3.3",
     "C4.2", "C4.3", "C4.4", "C4.5", "C4.6",
-    "C6.2", "C7.1", "C7.2", "C7.3", "C7.4",
+    "C6.2", "C7.1", "C7.2", "C7.3", "C7.4", "C7.5",
 })
 # Items the listings can answer (scored from the listings as usual).
 LISTING_ITEMS = frozenset({
     "C1.1", "C1.2", "C1.4", "G6.1", "G6.2", "G6.3",
-    "C5.1", "C5.2", "C6.1", "G1",
+    "C5.1", "C5.2", "C5.3", "C6.1", "G1", "C2.8",
 })
 
 # The three listing Items, by platform (Spec s.6.3).
@@ -384,6 +410,8 @@ class Row:
     points: int = 0
     points_available: int = 0
     code: Optional[str] = None       # S1-S16 for Section 6 suggestions
+    gap_side: Optional[str] = None   # v2.25 s.4.3 rule 2b: 'firm' | 'aisharc'
+    gap_reason: Optional[str] = None
 
     def as_dict(self) -> Dict[str, Any]:
         return {
@@ -402,6 +430,8 @@ class Row:
             "code": self.code,
             "points": self.points,
             "points_available": self.points_available,
+            "gap_side": self.gap_side,
+            "gap_reason": self.gap_reason,
         }
 
 
@@ -1268,6 +1298,112 @@ def check_c74_m5(ev: Dict[str, Any], defs: Definitions) -> Row:
                  "Sitemap present and valid: %s." % sm.get("url", ""), defs)
 
 
+# ---------------------------------------------------------------------------
+# v2.25 Items (Spec s.6.11): searched town, nearby places, nearby ZIP, firm
+# location, 24-hour service, readable website. Evidence from run_audit.py:
+#   C2.5-C2.7: {"place_data": bool, "reason": str, "town_named": bool,
+#               "nearby_places": [names within 25 mi, searched town excluded],
+#               "nearby_zips": [ZIPs within 10 mi], "searched_zip": str}
+#   C2.8: {"firm_zip": str|None, "miles": float|None, "source": str}
+#   C5.3: {"h247": bool, "text": str}
+#   C7.5: {"readable": bool}
+# ---------------------------------------------------------------------------
+
+
+def _no_place_data(item_id: str, ev: Dict[str, Any], defs: Definitions):
+    if ev.get("place_data", True):
+        return None
+    # Not accessible (recorded as Missing with the "Not read" note, Spec v2.17), so the
+    # read gap is classified (Spec v2.25 rule 2b): AI Sharc side unless the firm has no website.
+    return _item(item_id, NOT_ACCESSIBLE,
+                 "No place data: %s; this is not a finding that the website "
+                 "names no places (Spec v2.24 s.13)."
+                 % (ev.get("reason") or "the website could not be read"), defs)
+
+
+def check_c25_town_named(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C2.5 searched town named on the website — 2 points (v2.25)."""
+    nd = _no_place_data("C2.5", ev, defs)
+    if nd:
+        return nd
+    town = ev.get("town") or "the searched town"
+    if ev.get("town_named"):
+        return _item("C2.5", PASS, "The website names %s (place record)." % town, defs)
+    return _item("C2.5", MISSING,
+                 "The website does not name %s; a region alone does not name "
+                 "the town (Spec s.6.11)." % town, defs)
+
+
+def check_c26_nearby_places(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C2.6 11 or more places within 25 miles named — 8 points (v2.25)."""
+    nd = _no_place_data("C2.6", ev, defs)
+    if nd:
+        return nd
+    places = sorted(set(ev.get("nearby_places") or []))
+    n = len(places)
+    shown = ", ".join(places[:15]) + (" and %d more" % (n - 15) if n > 15 else "")
+    if n >= NEARBY_PLACE_MIN:
+        return _item("C2.6", PASS,
+                     "%d places within %d miles of %s named: %s."
+                     % (n, NEARBY_PLACE_MILES, ev.get("searched_zip", "the searched ZIP"),
+                        shown), defs)
+    return _item("C2.6", MISSING,
+                 "%d place(s) within %d miles of %s named%s; at least %d are "
+                 "needed." % (n, NEARBY_PLACE_MILES,
+                              ev.get("searched_zip", "the searched ZIP"),
+                              (": " + shown) if n else "", NEARBY_PLACE_MIN), defs)
+
+
+def check_c27_nearby_zip(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C2.7 a ZIP within 10 miles of the searched ZIP named — 5 points (v2.25)."""
+    nd = _no_place_data("C2.7", ev, defs)
+    if nd:
+        return nd
+    zips = sorted(set(ev.get("nearby_zips") or []))
+    if zips:
+        return _item("C2.7", PASS,
+                     "ZIP(s) within %d miles of %s named: %s."
+                     % (NEARBY_ZIP_MILES, ev.get("searched_zip", "the searched ZIP"),
+                        ", ".join(zips[:12])), defs)
+    return _item("C2.7", MISSING,
+                 "No ZIP within %d miles of %s is named on the pages read."
+                 % (NEARBY_ZIP_MILES, ev.get("searched_zip", "the searched ZIP")), defs)
+
+
+def check_c28_firm_location(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C2.8 firm located within 10 miles of the searched ZIP — 6 points (v2.25)."""
+    miles = ev.get("miles")
+    if ev.get("firm_zip") is None or miles is None:
+        row = _item("C2.8", MISSING,
+                    "The firm's address could not be found on its website, "
+                    "listings or the firm list.", defs)
+        return row
+    if miles <= FIRM_LOCATION_MILES:
+        return _item("C2.8", PASS,
+                     "Firm's address ZIP %s is %.1f miles from the searched ZIP "
+                     "(%s)." % (ev["firm_zip"], miles, ev.get("source", "firm list")), defs)
+    return _item("C2.8", MISSING,
+                 "Firm's address ZIP %s is %.1f miles from the searched ZIP, "
+                 "more than %d (%s)." % (ev["firm_zip"], miles, FIRM_LOCATION_MILES,
+                                         ev.get("source", "firm list")), defs)
+
+
+def check_c53_24_hour(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C5.3 24-hour service stated — 1 point (v2.25)."""
+    if ev.get("h247"):
+        return _item("C5.3", PASS, "24-hour service stated: %s."
+                     % (ev.get("text") or "24/7"), defs)
+    return _item("C5.3", MISSING,
+                 "No 24-hour or 24/7 service statement on the website or listings.", defs)
+
+
+def check_c75_readable_website(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """C7.5 readable website — 2 points (v2.25)."""
+    if ev.get("readable", True):
+        return _item("C7.5", PASS, "The firm's own website was read.", defs)
+    return _item("C7.5", MISSING, "No readable website.", defs)
+
+
 ITEM_CHECKS = {
     "C1.1": check_c11_rating_readable,
     "C1.2": check_c12_rating_figures,
@@ -1276,6 +1412,10 @@ ITEM_CHECKS = {
     "C2.2": check_c22_install_repair,
     "C2.3": check_c23_brands,
     "C2.4": check_c24_phone_booking,
+    "C2.5": check_c25_town_named,
+    "C2.6": check_c26_nearby_places,
+    "C2.7": check_c27_nearby_zip,
+    "C2.8": check_c28_firm_location,
     "C3.1": check_c31_licence,
     "G6.1": check_g61_google,
     "G6.2": check_g62_meta,
@@ -1288,6 +1428,7 @@ ITEM_CHECKS = {
     "C4.6": check_c46_warranty_years,
     "C5.1": check_c51_hours_readable,
     "C5.2": check_c52_hours_consistent,
+    "C5.3": check_c53_24_hour,
     "C6.1": check_c61_phone,
     "C6.2": check_c62_founding_year,
     "G1": check_g1_exact_name,
@@ -1295,6 +1436,7 @@ ITEM_CHECKS = {
     "C7.2": check_c72_m2,
     "C7.3": check_c73_m4,
     "C7.4": check_c74_m5,
+    "C7.5": check_c75_readable_website,
 }
 assert tuple(ITEM_CHECKS) == ITEM_ORDER
 
@@ -1904,6 +2046,77 @@ def identity_check(ev: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Read gaps (Spec v2.25 s.4.3 rule 2b): whose gap is a "Not read" Item?
+# ---------------------------------------------------------------------------
+
+GAP_FIRM = "firm"
+GAP_AISHARC = "aisharc"
+
+
+def classify_read_gap(row: Row, nrw_reason: Optional[str] = None) -> None:
+    """Set row.gap_side and row.gap_reason for an Item recorded with a
+    "Not read" note. An Item is firm side only where rule 2b says so; any
+    other read gap is AI Sharc side. Items that were read (no "Not read"
+    note) are left alone: a plain Missing is a finding about the firm."""
+    if row.row_type != "Item" or row.result not in (MISSING, NOT_ACCESSIBLE):
+        return
+    text = row.evidence or ""
+    if not (text.startswith(NOT_READ_PREFIX) or row.result == NOT_ACCESSIBLE):
+        return
+    t = text.lower()
+    side, reason = GAP_AISHARC, "NOT-READ"
+    if t.find("no readable website") >= 0 and nrw_reason:
+        side, reason = GAP_FIRM, nrw_reason
+    elif "audit unverified" in t:
+        side, reason = GAP_AISHARC, "AUDIT-UNVERIFIED"
+    elif row.item_id == "G6.2":
+        if "no meta place id" in t or "has not been checked" in t:
+            reason = "META-NOT-LOOKED-UP"
+        else:
+            reason = "META-NOT-READ"
+    elif row.item_id == "G6.1":
+        if "no results for any search" in t:
+            side, reason = GAP_FIRM, "NO-GOOGLE-LISTING"
+        elif "name and street address match" in t:
+            side, reason = GAP_FIRM, "GOOGLE-PHONE-DIFFERS"
+        else:
+            reason = "NO-SINGLE-MATCH"
+    elif row.item_id == "G6.3":
+        reason = "YELP-BLOCKED" if ("403" in t or "blocked" in t) else "YELP-NOT-READ"
+    elif row.item_id in ("C1.1", "C1.2", "C1.4"):
+        if "no listing exists on any platform" in t:
+            side, reason = GAP_FIRM, "NO-LISTING"
+        else:
+            reason = "NO-LISTING-CONFIRMED"
+    elif row.item_id in ("C7.1", "C7.4"):
+        if row.item_id == "C7.4" and "http 404" in t:
+            side, reason = GAP_FIRM, "NO-SITEMAP"
+        else:
+            reason = "PAGE-NOT-READ"
+    elif row.item_id == "C7.2":
+        reason = "PAGE-NOT-READ"
+    row.gap_side, row.gap_reason = side, reason
+
+
+def strong_listing_check(sl: Dict[str, Any], item_rows: List[Row]) -> Dict[str, Any]:
+    """Strong listing (Spec v2.25 s.5): a confirmed Google or Yelp listing
+    (G6.1 or G6.3 passed) with a rating of at least 4.5 on at least 100
+    reviews. `sl` holds per platform {"rating": float, "reviews": int},
+    read at audit time and used in memory only; the result stored is the
+    yes/no and the platform, never the figures."""
+    passed = {r.item_id for r in item_rows if r.result in PASSED_ITEM_RESULTS}
+    for platform, item_id in (("google", "G6.1"), ("yelp", "G6.3")):
+        v = (sl or {}).get(platform) or {}
+        if item_id not in passed or v.get("rating") is None or v.get("reviews") is None:
+            continue
+        if (float(v["rating"]) >= STRONG_LISTING_MIN_RATING
+                and int(v["reviews"]) >= STRONG_LISTING_MIN_REVIEWS):
+            return {"strong": True, "platform": platform}
+    checked = any(((sl or {}).get(p) or {}).get("rating") is not None for p in ("google", "yelp"))
+    return {"strong": False, "platform": None, "checked": checked}
+
+
+# ---------------------------------------------------------------------------
 # Scoring
 # ---------------------------------------------------------------------------
 
@@ -1928,6 +2141,8 @@ class AuditResult:
     access_reason: Optional[str] = None   # Inability to Access Website Reason when flagged
     identity_not_confirmed: bool = False
     area_not_confirmed: bool = False
+    strong_listing: Optional[str] = None   # v2.25: 'yes' | 'no' | None (not applicable)
+    strong_listing_platform: Optional[str] = None
     identity_note: str = ""
     flags: List[str] = field(default_factory=list)
     grade_cap_reason: str = ""
@@ -1955,6 +2170,8 @@ class AuditResult:
             "access_reason": self.access_reason,
             "identity_not_confirmed": self.identity_not_confirmed,
             "area_not_confirmed": self.area_not_confirmed,
+            "strong_listing": self.strong_listing,
+            "strong_listing_platform": self.strong_listing_platform,
             "identity_note": self.identity_note,
             "flags": list(self.flags),
             "grade_cap_reason": self.grade_cap_reason,
@@ -2048,6 +2265,8 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                         "scored." % reason)
             row.seq = seq
             item_rows.append(row)
+        for r in item_rows:
+            classify_read_gap(r)
         rows.extend(item_rows)
         cat_rows, seq = _category_rows(item_rows, result, seq,
                                        note="No points — audit unverified")
@@ -2089,6 +2308,7 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
         else:
             row = ITEM_CHECKS[item_id](items_ev.get(item_id, {}) or {}, defs)
         row.seq = seq
+        classify_read_gap(row, reason if nrw else None)
         item_rows.append(row)
     rows.extend(item_rows)
 
@@ -2148,13 +2368,27 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
         caps.append("identity not confirmed")
     if caps:
         result.grade = CAPPED_GRADE
-        result.grade_cap_reason = "Grade capped at D: %s (Spec v2.14 s.8); total " \
+        result.grade_cap_reason = "Grade capped at D: %s (Spec s.8); total " \
             "%d points." % ("; ".join(caps), result.total_points)
-    # Area cap (Spec v2.15 s.8): C2.1 failed for the searched town and ZIP.
-    # The D caps take precedence; a No readable website firm already fails
-    # C2.1 and is capped at D, so the flag is not added for it.
+    # Strong listing (Spec v2.25 s.5): a firm with no readable website (and
+    # identity not in doubt) is graded C when a confirmed Google or Yelp
+    # listing shows 4.5 stars or more on 100 reviews or more.
+    if spec_version >= "2.25" and result.no_readable_website:
+        sl = strong_listing_check(evidence.get("strong_listing") or {}, item_rows)
+        result.strong_listing = "yes" if sl["strong"] else "no"
+        result.strong_listing_platform = sl.get("platform")
+        if sl["strong"] and not result.identity_not_confirmed:
+            result.grade = STRONG_LISTING_GRADE
+            result.grade_cap_reason = (
+                "No readable website (%s): graded C on a strong %s listing "
+                "(4.5 stars or more on 100 reviews or more; Spec v2.25 s.5); "
+                "total %d points." % (result.access_reason,
+                                      PLATFORM_NAMES[sl["platform"]],
+                                      result.total_points))
+    # Area cap (Spec v2.15 to v2.24 s.8; retired in v2.25): C2.1 failed for
+    # the searched town and ZIP. Applies only when re-scoring an older version.
     c21 = next(r for r in item_rows if r.item_id == "C2.1")
-    if (spec_version != "2.14" and not result.no_readable_website
+    if (spec_version in ("2.15", "2.19", "2.21") and not result.no_readable_website
             and c21.result not in PASSED_ITEM_RESULTS):
         result.area_not_confirmed = True
         result.flags.append(FLAG_AREA_NOT_CONFIRMED)
@@ -2196,12 +2430,12 @@ def top_percent(rank: int, eligible_count: int) -> int:
 
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.21.json")
+AUDIT_DEFINITIONS_PATH = os.path.join(_HERE, "definitions-v2.25.json")
 LEGACY_DEFINITIONS_PATH = os.path.join(_HERE, "definitions.json")
 
 
 def load_audit_definitions(path: Optional[str] = None) -> Definitions:
-    """The Spec v2.21 definitions for the scored audit (26 Items, C3.2,
+    """The Spec v2.25 definitions for the scored audit (26 Items, C3.2,
     S1-S13): pass criteria and Observed rules for the why-it-matters text."""
     return Definitions.load(path or AUDIT_DEFINITIONS_PATH)
 

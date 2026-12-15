@@ -343,7 +343,7 @@ def _not_checked(reason: str, search: str = "", **kw) -> GoogleRead:
 def read_google_listing(firm_name: str, town: str,
                         recorded_place_id: Optional[str] = None,
                         phones=None, websites=None,
-                        key: Optional[str] = None) -> GoogleRead:
+                        key: Optional[str] = None, street: Optional[str] = None) -> GoogleRead:
     """Read the firm's Google listing. See the module docstring."""
     key = key or api_key()
     search = "Google Places text search: %s, %s, TX" % (firm_name, town)
@@ -358,7 +358,64 @@ def read_google_listing(firm_name: str, town: str,
     if not ok:
         return _not_checked("%s; Google not checked" % reason, search)
     read = resolve(firm_name, town, places, phones, websites, key, search)
-    return _with_phone_search(read, firm_name, town, places, phones, websites, key)
+    read = _with_phone_search(read, firm_name, town, places, phones, websites, key)
+    return _with_address_search(read, firm_name, town, street, phones, websites, key)
+
+
+def _street_number(street: Optional[str]) -> Optional[str]:
+    m = re.match(r"\s*(\d{2,6})\b", street or "")
+    return m.group(1) if m else None
+
+
+def _with_address_search(read: "GoogleRead", firm_name: str, town: str,
+                         street: Optional[str], phones, websites,
+                         key: Optional[str]) -> "GoogleRead":
+    """Spec v2.25 s.4.3 rule 2 and s.13: when neither the name nor the phone
+    searches find a single match, one more Places text search is made for
+    the firm's name and street address (at most one call). Its results join
+    the earlier ones under the same acceptance rule. A result that matches
+    the firm's name and street number but not its phone or website is the
+    GOOGLE-PHONE-DIFFERS case: the listing is the firm's and its phone or
+    website differs. It does not set a place ID; it goes to the review queue
+    with the listing found, and the G6.1 note says so (firm side)."""
+    if (read.found or not key or not street or getattr(read, "_address_searched", False)
+            or (read.review_queue or {}).get("reason") == "Google place ID: several matches"):
+        return read
+    q = "%s, %s, %s, TX" % (firm_name, street, town)
+    ok, found, _reason = text_search(q, key)
+    pool = list(read._candidates or [])
+    seen = {p.get("id") for p in pool}
+    for p in (found if ok else []):
+        if p.get("id") not in seen:
+            pool.append(p)
+            seen.add(p.get("id"))
+    search = read.search + "; address search: %s" % q
+    if not pool:
+        out = GoogleRead("absent", now_iso(), search=search,
+                         reason="no results for any search (name and town, phone, name and "
+                                "street address): no Google Business Profile found")
+        out._address_searched = True
+        return out
+    out = resolve(firm_name, town, pool, phones, websites, key, search)
+    out._phone_searched = getattr(read, "_phone_searched", set())
+    out._address_searched = True
+    if out.found:
+        return out
+    num = _street_number(street)
+    same = [p for p in pool
+            if norm_text(_place_name(p)) == norm_text(firm_name)
+            and num and re.search(r"\b%s\b" % num, p.get("formattedAddress") or "")]
+    if len(same) == 1 and same[0].get("id"):
+        out = _not_checked(
+            "a Google listing whose name and street address match the firm was found, but its "
+            "phone and website differ from the firm's website (GOOGLE-PHONE-DIFFERS, Spec v2.25 "
+            "s.4.3 rule 2b); the place ID is not set on this match and the listing goes to the "
+            "review queue", search,
+            review_queue={"reason": "Google place ID: name and address match, phone differs",
+                          "candidate_place_ids": [same[0]["id"]]},
+            candidates=pool)
+        out._address_searched = True
+    return out
 
 
 MAX_PHONE_SEARCHES = 2
@@ -432,7 +489,8 @@ def _details(place_id: str, source: str, key: Optional[str], search: str) -> Goo
                       place_id_source=source, facts=_facts_from(place))
 
 
-def reresolve(read: GoogleRead, firm_name: str, town: str, phones, websites) -> GoogleRead:
+def reresolve(read: GoogleRead, firm_name: str, town: str, phones, websites,
+              street: Optional[str] = None) -> GoogleRead:
     """Re-classify a text search held in memory with more firm phones or
     websites (read from the website after the first classification). No new
     search is made; a place details call is made only on acceptance."""
@@ -448,8 +506,11 @@ def reresolve(read: GoogleRead, firm_name: str, town: str, phones, websites) -> 
         out = read
     else:
         return read   # not checked (API error or no key): nothing to re-classify
-    return _with_phone_search(out, firm_name, town, read._candidates, phones,
-                              websites, key, searched)
+    out = _with_phone_search(out, firm_name, town, read._candidates, phones,
+                             websites, key, searched)
+    if getattr(read, "_address_searched", False):
+        out._address_searched = True
+    return _with_address_search(out, firm_name, town, street, phones, websites, key)
 
 
 def sanitise(text: str, read: Optional[GoogleRead], keep=()) -> str:
