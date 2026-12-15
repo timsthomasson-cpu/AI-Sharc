@@ -10,7 +10,7 @@
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.24 (2026-12-14) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.24.md |
+| AI Sharc Audit Specification | v2.25 (2026-12-15) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.25.md |
 | Definition of Terms | Rev 8.7 (2026-12-01) | Governing (words only) | Internal | definition-of-terms-rev8.7.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 18 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev18.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
@@ -54,6 +54,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-14 | Spec v2.22 (Tim: 'v2.22 draft approved', 2026-12-14; released when Tim merges the release pull request): name-only agent mentions linked when the name matches exactly one firm; one firm's duplicate records merged (Houston pilot first; 13 records merged in the test database 2026-12-14 under the existing merge rule), branches kept apart; a firm keeps all its phone numbers, one match enough for multi-location firms; Meta place several matches resolved by phone or website; Preliminary website lookup by any phone number or email with a one-time code. No point change. | Tim |
 | 2026-12-14 | Spec v2.23 (Tim: approved 2026-12-14; released when Tim merges the release pull request): name aliases in the matching ladder — each part of an agent's name tried, compared without spaces or punctuation; unidentified agent-named records matching an identified firm merged into it. No point change. | Tim |
 | 2026-12-14 | Spec v2.24 (Tim: 'approve v2.24' 2026-12-14; released when Tim merges the release pull request): places named on the firm's website recorded by every audit and by the area_read task (stored, not scored); area pages read 10 + 5. No point change. | Tim |
+| 2026-12-15 | Spec v2.25 (Tim: 'I approve the new rubric and the 4 recommendations above' and 'option 1', 2026-12-15; released when Tim merges the release pull request): points allocation v5 with six new Items (32 Items, 57 rows), bands 60/45/30, area cap retired, strong-listing C for firms with no readable website, read gaps split firm side / AI Sharc side. | Tim |
 
 ## Open items
 
