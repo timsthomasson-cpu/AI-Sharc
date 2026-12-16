@@ -1833,7 +1833,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
     # (initial HTML returned with no body text and the rendered read also
     # failed); rendered_reason is the rendered read's code (PROXY-REFUSED
     # means the rendered method did not decide, so the audit is unverified).
-    website_ev = _website_access_evidence(pages, website_url)
+    website_ev = _website_access_evidence(pages, website_url, firm)
     access_outcome, access_reason = website_access(website_ev)
     use_site = access_outcome == "ok"
     if access_outcome == "no_readable_website":
@@ -2630,7 +2630,42 @@ def is_parked_page(text: str, final_url: str) -> bool:
     return bool(_PARKED_TEXT.search(text or "")) or path.rstrip("/").endswith("/lander")
 
 
-def _website_access_evidence(pages, website_url) -> dict:
+def _reg_domain(url: str | None) -> str:
+    host = urllib.parse.urlsplit(url or "").netloc.lower().split(":")[0]
+    if host.startswith("www."):
+        host = host[4:]
+    parts = host.split(".")
+    return ".".join(parts[-2:]) if len(parts) >= 2 else host
+
+
+def left_for_other_site(pages, website_url, firm) -> str:
+    """Spec v2.27 s.4.1.1: the home page ended on another site. Returns
+    'PARKED' (a domain-for-sale or parking host), 'WRONG-CONTENT' (another
+    business, e.g. an expired domain now sending visitors to a shop) or ''
+    when the page stayed on the firm's domain or the page it reached still
+    names the firm (its name or one of its phones), as after a rebrand."""
+    home = (pages or {}).get("home_fetch") or {}
+    finals = [getattr(home.get(k), "source_url", "") or "" for k in ("rendered", "initial_html")]
+    finals = [f for f in finals if f]
+    if not finals or not website_url:
+        return ""
+    want = _reg_domain(website_url)
+    off = [f for f in finals if _reg_domain(f) and _reg_domain(f) != want]
+    if not off:
+        return ""
+    if any(is_parking_host(f) for f in off):
+        return "PARKED"
+    text = (pages or {}).get("home_text") or ""
+    name = (firm or {}).get("name") or ""
+    if name and norm_text(name) and norm_text(name) in norm_text(text):
+        return ""
+    phones = {norm_phone(p) for p in [(firm or {}).get("phone_recorded"), (firm or {}).get("phone")]} - {None}
+    if phones and any(norm_phone(p) in phones for p in find_phones(text)):
+        return ""
+    return "WRONG-CONTENT"
+
+
+def _website_access_evidence(pages, website_url, firm=None) -> dict:
     """The website-access fields for engine.website_access (Spec s.4.1.1)."""
     if not website_url:
         return {"has_website": False, "unreadable": False, "readable": False,
@@ -2650,6 +2685,10 @@ def _website_access_evidence(pages, website_url) -> dict:
                            and not home.get("rendered_not_attempted"))
     readable = bool((pages or {}).get("home_text"))
     reason = code(initial)
+    if not reason:
+        # Spec v2.27 s.4.1.1: the home page redirected to another site that
+        # does not name the firm (an expired domain, a parking page).
+        reason = left_for_other_site(pages, website_url, firm)
     if not reason and is_parked_page((pages or {}).get("home_text") or "",
                                      getattr(initial, "source_url", "") or ""):
         # A parking / domain-for-sale page (Spec s.4.1.1 PARKED, recorded
