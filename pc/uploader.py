@@ -6,7 +6,7 @@ the function URL, then the key). The key is set up by Claude; never share it.
 
 Every read that reaches the database is listed in the run's uploaded.txt, so a
 run can be uploaded again later (after a network failure) without sending
-pages twice:  py -3.13 uploader.py runs\\pc-2026-12-16-0745
+pages twice:  py -3 uploader.py runs\\pc-2026-12-16-0745
 """
 import csv
 import json

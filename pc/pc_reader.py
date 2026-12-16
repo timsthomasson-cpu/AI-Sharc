@@ -16,7 +16,7 @@ runs\\<run label>\\pages\\*.html. When upload.cfg is present (16 Dec 2026), the 
 is then uploaded to the test database through uploader.py; reads that fail to
 upload are retried on the next run.
 
-Run:  py -3.13 pc_reader.py            (reads jobs.tsv in this folder)
+Run:  py -3 pc_reader.py               (reads jobs.tsv in this folder)
 """
 import csv
 import hashlib
@@ -40,7 +40,8 @@ KEYWORDS = re.compile(r"area|serve|serving|location|cities|install|replac|repair
                       r"maintenance|service|review|testimonial", re.I)
 SKIP_EXT = re.compile(r"\.(jpg|jpeg|png|gif|webp|svg|ico|pdf|zip|mp4|mp3|css|js|xml|json|woff2?|ttf)(\?|$)", re.I)
 BLOCK_TEXT = ("verify you are human", "verify you are a human", "attention required",
-              "just a moment", "access denied", "are you a robot")
+              "just a moment", "access denied", "are you a robot",
+              "one moment, please", "checking your browser")
 
 
 def text_of(html):
