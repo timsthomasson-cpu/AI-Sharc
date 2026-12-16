@@ -216,6 +216,10 @@ def settle(cands: List[dict], firm_name: str, aliases: List[str],
         return named[0], "name", []
     pool = named or cands      # none named: the listing under the phone shows another name
     placed = [b for b in pool if address_matches(b, firm_address, places)]
+    if not placed:
+        # Spec v2.26 rule 3 (ii): street address, or failing that city.
+        towns = {p.strip().lower() for p in places if p}
+        placed = [b for b in pool if (_facts(b).get("city") or "").strip().lower() in towns]
     if len(placed) == 1:
         return placed[0], "address", []
     pool = placed or pool
