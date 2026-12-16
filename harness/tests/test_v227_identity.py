@@ -88,3 +88,20 @@ def test_rebrand_redirect_naming_the_firm_is_fine():
     assert RA.left_for_other_site(pages, "http://brushmechanical.com/", firm) == ""
     pages["home_fetch"]["initial_html"] = _Ev("https://www.brushmechanical.com/home")
     assert RA.left_for_other_site(pages, "http://brushmechanical.com/", firm) == ""
+
+
+def test_placeholder_and_near_empty_pages():
+    firm = {"name": "Action AC LLC", "phone_recorded": "+12814585700"}
+    p = {"home_text": "Site not found This site is not published or does not have a domain assigned to it.",
+         "home_html": "<title>SITE NOT FOUND</title>"}
+    assert RA.placeholder_or_empty(p, firm) == "SUSPENDED"
+    p = {"home_text": "Index of / Name Last modified Size Description 400.shtml", "home_html": "<title>Index of /</title>"}
+    assert RA.placeholder_or_empty(p, firm) == "SUSPENDED"
+    p = {"home_text": "Do Not Sell or Share My Personal Information", "home_html": "<title></title>"}
+    assert RA.placeholder_or_empty(p, firm) == "PARKED"
+    p = {"home_text": "Loading...", "home_html": ""}
+    assert RA.placeholder_or_empty(p, firm) == "WRONG-CONTENT"
+    p = {"home_text": "Action AC LLC - call 281-458-5700", "home_html": ""}
+    assert RA.placeholder_or_empty(p, firm) == ""
+    p = {"home_text": "x" * 2000, "home_html": "<title>Real Firm</title>"}
+    assert RA.placeholder_or_empty(p, firm) == ""
