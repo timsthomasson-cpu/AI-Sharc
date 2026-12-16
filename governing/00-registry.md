@@ -6,11 +6,11 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.26 release, 2026-12-16)
+## Live revisions (as of the v2.27 release, 2026-12-16)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.26 (2026-12-16) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.26.md |
+| AI Sharc Audit Specification | v2.27 (2026-12-16) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.27.md |
 | Definition of Terms | Rev 8.7 (2026-12-01) | Governing (words only) | Internal | definition-of-terms-rev8.7.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 18 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev18.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
@@ -56,6 +56,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-14 | Spec v2.24 (Tim: 'approve v2.24' 2026-12-14; released when Tim merges the release pull request): places named on the firm's website recorded by every audit and by the area_read task (stored, not scored); area pages read 10 + 5. No point change. | Tim |
 | 2026-12-15 | Spec v2.25 (Tim: 'I approve the new rubric and the 4 recommendations above' and 'option 1', 2026-12-15; released by Tim's merge of PR #67, 'merge 67', 2026-12-15): points allocation v5 with six new Items (32 Items, 57 rows), bands 60/45/30, area cap retired, strong-listing C for firms with no readable website, read gaps split firm side / AI Sharc side. | Tim |
 | 2026-12-16 | Spec v2.26 (Tim: 'approve 2.26', 2026-12-16; draft claude/spec-v2.26-draft-yelp-matching.md with its three recommended answers; released when Tim merges the release pull request): Yelp listings settled without review — API outcome and reason recorded, closed listings dropped, several candidates settled by name, address, then duplicates (most reviews, merge suggestion), name and address match with another phone is the firm's listing (G6.3 fails firm side, YELP-PHONE-DIFFERS), no Yelp page read on API runs, a failed call retried once then YELP-API-FAILED. No Item, row or point change. | Tim |
+| 2026-12-16 | Spec v2.27 (Tim: 'Approved', 2026-12-16; draft claude/spec-v2.27-draft-google-and-website-identity.md with its three recommended answers; released when Tim merges the release pull request): Google listings settled without review (several matches by name, address or town, then most reviews; name-only accepted only on a close name and the same street address, or an exact name and the same town; unsettled = G6.1 Fail, firm side, NO-GOOGLE-MATCH); a readable website showing no phone or name fails the listing Items firm side (WEBSITE-NO-PHONE / WEBSITE-NO-NAME); read errors fixed (domain-for-sale redirects PARKED, website-name order, repeated-digit phones dropped). No Item, row or point change. | Tim |
 
 ## Open items
 
