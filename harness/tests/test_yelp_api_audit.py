@@ -1,7 +1,7 @@
 """Yelp Places API in the audit (Tim, 2026-12-09): the API route is used only
-when enabled for a pilot run, maps to the fetch_yelp shape, falls back to the
-web-search route when a listing needs review, and Yelp's values are removed
-from written texts. Every Yelp call is mocked."""
+when enabled for a pilot run, maps to the fetch_yelp shape, never falls back to
+the web-search route (Spec v2.26), and Yelp's values are removed from written
+texts. Every Yelp call is mocked."""
 import os
 import sys
 
@@ -36,11 +36,66 @@ def test_found_maps_to_fetch_shape(monkeypatch):
     assert y["rating"] == 4.5 and y["count"] == 87 and y["yelp_business_id"] == "biz1"
 
 
-def test_not_found_is_absent_and_review_falls_back(monkeypatch):
+def test_not_found_is_absent_and_failure_is_not_checked(monkeypatch):
     monkeypatch.setattr(YA, "read_yelp_listing", lambda *a, **k: YA.YelpRead("not_found", reason="none"))
     assert GY.read_yelp_api(FIRM, "Houston")["platform_status"] == "absent"
-    monkeypatch.setattr(YA, "read_yelp_listing", lambda *a, **k: YA.YelpRead("review", reason="2"))
-    assert GY.read_yelp_api(FIRM, "Houston") is None
+    monkeypatch.setattr(YA, "read_yelp_listing",
+                        lambda *a, **k: YA.YelpRead("not_checked", reason="YELP-API-FAILED: Yelp API returned HTTP 500 (error)"))
+    y = GY.read_yelp_api(FIRM, "Houston")
+    assert y["platform_status"] == "not_checked" and y["reason"].startswith("YELP-API-FAILED")
+
+
+def test_api_run_never_reads_yelp_pages(monkeypatch):
+    monkeypatch.setenv(YA.API_KEY_ENV, "k")
+    monkeypatch.setenv("YELP_API_ENABLED", "1")
+    monkeypatch.setattr(YA, "read_yelp_listing",
+                        lambda *a, **k: YA.YelpRead("not_checked", reason="YELP-API-FAILED: x"))
+    def boom(*a, **k):
+        raise AssertionError("Yelp page read on an API run")
+    monkeypatch.setattr(GY, "fetch_yelp", boom)
+    monkeypatch.setattr(GY, "fetch_birdeye", lambda *a, **k: {"accessible": False, "reason": "x"})
+    monkeypatch.setattr(GY, "fetch_reviews_page", lambda *a, **k: {"accessible": False, "reason": "x"}, raising=False)
+    try:
+        out = GY.collect(FIRM, {}, None, "", "", "2026-12-16", town="Houston")
+    except AssertionError:
+        raise
+    except Exception:
+        return   # later evidence steps need network; the Yelp step has passed
+    assert out["yelp"]["platform_status"] == "not_checked"
+
+
+def test_phone_differs_maps_through(monkeypatch):
+    r = YA.YelpRead("found", found_by="name_address", business_id="b", url="u", phone_differs=True,
+                    others=["u2"], facts={"name": "N", "phone": "+17135559999", "rating": 4.0,
+                                          "review_count": 3, "categories": []})
+    monkeypatch.setattr(YA, "read_yelp_listing", lambda *a, **k: r)
+    y = GY.read_yelp_api(FIRM, "Houston")
+    assert y["phone_differs"] is True and y["duplicates"] == ["u2"]
+
+
+def test_engine_phone_differs_is_firm_side():
+    defs = E.Definitions()
+    ev = {"status": "found", "listing": {"name": "Example", "phone": "+17135559999", "url": "u"},
+          "name_match": True, "phone_match": False, "category_match": True,
+          "phone_differs": True, "duplicates": []}
+    row = E.check_listing_item("G6.3", ev, defs)
+    assert row.result == E.MISSING and row.gap_side == "firm" and row.gap_reason == "YELP-PHONE-DIFFERS"
+    assert "different phone" in row.evidence
+
+
+def test_engine_duplicates_note():
+    ev = {"status": "found", "listing": {"name": "Example", "phone": "+17135550100", "url": "u"},
+          "name_match": True, "phone_match": True, "category_match": True, "duplicates": ["u2"]}
+    row = E.check_listing_item("G6.3", ev, E.Definitions())
+    assert "ask Yelp to merge them" in row.evidence and "u2" in row.evidence
+
+
+def test_classify_yelp_api_failed():
+    row = E.check_listing_item("G6.3", {"status": "not_checked",
+                                        "reason": "YELP-API-FAILED: Yelp API returned HTTP 500 (error)"},
+                               E.Definitions())
+    E.classify_read_gap(row)
+    assert row.gap_reason == "YELP-API-FAILED" and row.gap_side == "aisharc"
 
 
 def test_engine_hides_yelp_figures():

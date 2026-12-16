@@ -934,24 +934,29 @@ def fetch_firm_reviews_page(home_html: str, home_url: str) -> Dict[str, Any]:
 # the Yelp business ID and link are written; rating, review count, name,
 # phone and categories are used in memory to decide the Items and are kept
 # out of every written file (the read is marked "redacted", as Google is).
-# A listing that needs review, or a failed call, falls back to the web-search
-# route below.
+# From Spec v2.26 there is no review and no fallback to the web-search route
+# on API runs: the API result stands (a failed call is YELP-API-FAILED).
 
 def yelp_api_enabled() -> bool:
     from . import yelp_api
     return bool(yelp_api.api_key()) and os.environ.get("YELP_API_ENABLED", "") == "1"
 
 
-def read_yelp_api(firm: dict, town: str) -> Optional[Dict[str, Any]]:
-    """The fetch_yelp result shape from a Yelp Places API read, or None to
-    use the web-search route instead."""
+def read_yelp_api(firm: dict, town: str) -> Dict[str, Any]:
+    """The fetch_yelp result shape from a Yelp Places API read (Spec v2.26:
+    settled without review; never falls back to reading Yelp pages)."""
     from . import yelp_api
     r = yelp_api.read_yelp_listing(firm["name"], town,
-                                   phone=firm.get("phone_recorded") or firm.get("phone"))
+                                   phone=firm.get("phone_recorded") or firm.get("phone"),
+                                   address=firm.get("address"),
+                                   aliases=firm.get("aliases") or [],
+                                   places=firm.get("places_named") or [])
     if r.status == "found":
         f = r.facts
         cats = f.get("categories") or []
         low = " ".join(cats).lower()
+        by = {"phone": "phone", "name_search": "name search with the firm's phone",
+              "name_address": "name and address (another phone)"}.get(r.found_by, r.found_by)
         return {"accessible": True, "url": r.url, "name": f.get("name"),
                 "address": None, "city": f.get("city"), "phone": f.get("phone"),
                 "categories": cats, "hours": {}, "rating": f.get("rating"),
@@ -960,14 +965,19 @@ def read_yelp_api(firm: dict, town: str) -> Optional[Dict[str, Any]]:
                 "has_repair": bool(re.search(r"\brepair", low)),
                 "founding_year_field": None, "founding_year_bio": None,
                 "platform_status": "found", "method": "yelp-api",
-                "found_by": "Yelp Places API (%s)" % ("phone" if r.found_by == "phone" else "name search"),
+                "found_by": "Yelp Places API (%s)" % by,
+                "yelp_found_by": r.found_by, "phone_differs": r.phone_differs,
+                "duplicates": r.others, "settled_by": r.settled_by,
+                "api_reason": r.reason,
                 "search": "Yelp Places API", "yelp_api": True, "redacted": True,
                 "yelp_business_id": r.business_id, "checked_at": r.checked_at}
     if r.status == "not_found":
         return {"accessible": False, "platform_status": "absent", "method": "yelp-api",
                 "search": "Yelp Places API", "yelp_api": True,
                 "reason": "Yelp Places API: %s" % r.reason, "checked_at": r.checked_at}
-    return None
+    return {"accessible": False, "platform_status": "not_checked", "method": "yelp-api",
+            "search": "Yelp Places API", "yelp_api": True,
+            "reason": r.reason or "YELP-API-FAILED", "checked_at": r.checked_at}
 
 
 def collect(firm: dict, disc: dict, listing: Optional[dict],
@@ -989,8 +999,9 @@ def collect(firm: dict, disc: dict, listing: Optional[dict],
         listing.get("yelp_url") if listing else None)
     yelp = None
     if yelp_api_enabled():
+        # Spec v2.26: on API runs the API result stands; Yelp pages are not read.
         yelp = read_yelp_api(firm, town)
-    if yelp is None:
+    else:
         yelp = fetch_yelp(firm_name, yelp_url, town=town)
     out["yelp"] = yelp
 

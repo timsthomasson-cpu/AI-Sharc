@@ -695,12 +695,24 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
                      "website's numbers%s. Use the same number on the listing and the "
                      "website." % (found_text, (" — %s" % ev["mismatch"])
                                    if ev.get("mismatch") else ""), defs)
+    dup_note = ""
+    if item_id == "G6.3" and ev.get("duplicates"):
+        # Spec v2.26 s.4 rule 3 (iii): duplicate listings, no points.
+        dup_note = (" Yelp shows %d listings for your business; ask Yelp to merge them "
+                    "(other listings: %s)." % (len(ev["duplicates"]) + 1,
+                                               ", ".join(ev["duplicates"])))
     if failed:
-        return _item(item_id, MISSING,
-                     "%s found but does not match on: %s%s."
-                     % (found_text, ", ".join(failed),
-                        (" — %s" % ev["mismatch"]) if ev.get("mismatch") else ""),
-                     defs)
+        row = _item(item_id, MISSING,
+                    "%s found but does not match on: %s%s.%s"
+                    % (found_text, ", ".join(failed),
+                       (" — %s" % ev["mismatch"]) if ev.get("mismatch") else "",
+                       dup_note), defs)
+        if item_id == "G6.3" and ev.get("phone_differs") and "phone" in failed:
+            # Spec v2.26: found by name and address, another phone -> firm side.
+            row.evidence += (" Your Yelp listing shows a different phone from your "
+                             "website: use the same phone on Yelp as on your website.")
+            row.gap_side, row.gap_reason = GAP_FIRM, "YELP-PHONE-DIFFERS"
+        return row
     if unknown:
         return _item(item_id, NOT_ACCESSIBLE,
                      "%s found but %s could not be read, so the match cannot be "
@@ -709,11 +721,11 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
                      review_reason="Listing found; a match criterion was not readable.")
     return _item(item_id, PASS,
                  "%s matches the website's name, the unique primary phone and a "
-                 "Primary Business Category that fits the trade%s."
+                 "Primary Business Category that fits the trade%s.%s"
                  % (found_text,
                     "" if platform == "google" else
                     (", and the service area shown" if ev.get("service_area_shown")
-                     else "; no service area shown on the listing")),
+                     else "; no service area shown on the listing"), dup_note),
                  defs)
 
 
@@ -2082,7 +2094,12 @@ def classify_read_gap(row: Row, nrw_reason: Optional[str] = None) -> None:
         else:
             reason = "NO-SINGLE-MATCH"
     elif row.item_id == "G6.3":
-        reason = "YELP-BLOCKED" if ("403" in t or "blocked" in t) else "YELP-NOT-READ"
+        if "yelp-api-failed" in t:
+            reason = "YELP-API-FAILED"
+        elif "403" in t or "blocked" in t:
+            reason = "YELP-BLOCKED"
+        else:
+            reason = "YELP-NOT-READ"
     elif row.item_id in ("C1.1", "C1.2", "C1.4"):
         if "no listing exists on any platform" in t:
             side, reason = GAP_FIRM, "NO-LISTING"

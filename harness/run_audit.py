@@ -1739,6 +1739,11 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                      "figures are not stored (Yelp API terms)"
                      % (yelp["url"], yelp.get("yelp_business_id"),
                         yelp.get("found_by", "")))
+        # Spec v2.26 s.4 rule 4: the API outcome and reason (no figures).
+        notes.append("Yelp API outcome: %s%s" % (
+            yelp.get("api_reason") or "found",
+            ("; other listings: %s" % ", ".join(yelp["duplicates"]))
+            if yelp.get("duplicates") else ""))
     elif yelp.get("accessible"):
         notes.append("Yelp: %s — %s, %s, phone %s, rating %s on %s reviews "
                      "(%s); install=%s repair=%s; categories: %s"
@@ -2122,6 +2127,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                            "categories": yelp.get("categories")}}
         g63.update(_listing_match(yelp.get("name"), yelp.get("phone"),
                                   yelp.get("categories")))
+        # Spec v2.26: found by name and address with another phone (firm side,
+        # YELP-PHONE-DIFFERS); duplicate listings settled by most reviews.
+        g63["phone_differs"] = bool(yelp.get("phone_differs"))
+        g63["duplicates"] = list(yelp.get("duplicates") or [])
     else:
         g63 = {"status": yelp.get("platform_status") or "not_checked",
                "reason": yelp.get("reason", ""),
