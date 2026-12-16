@@ -72,12 +72,18 @@ def test_classify_accepts_only_phone_or_website_match():
     assert (c["outcome"], c["place_id"], c["by"]) == ("accepted", "p1", "phone")
     c = GP.classify_candidates([by_site], "X", "Coppell", [], ["https://www.example-heating.test/"])
     assert (c["outcome"], c["place_id"], c["by"]) == ("accepted", "p2", "website")
-    # A name match alone never sets a place ID: review queue.
+    # v2.27: an exact name in the firm's town (no street address on record)
+    # is the firm's listing with another phone; never a review item.
     c = GP.classify_candidates([other], "Example Heating & Air", "Coppell", ["(555) 555-0100"], [])
-    assert c["outcome"] == "name only" and c["place_id"] is None and c["matched"] == ["other"]
+    assert c["outcome"] == "name and address" and c["place_id"] == "other"
+    # With a street address on record the street must match.
+    c = GP.classify_candidates([other], "Example Heating & Air", "Coppell", ["(555) 555-0100"], [],
+                               street="9 Oak Ave")
+    assert c["outcome"] == "name only" and c["place_id"] is None
+    # Several phone matches are settled (v2.27), here as duplicates.
     c = GP.classify_candidates([by_phone, dict(by_site, nationalPhoneNumber="5555550100")],
                                "X", "Coppell", ["(555) 555-0100"], [])
-    assert c["outcome"] == "several matches" and c["place_id"] is None
+    assert c["outcome"] == "accepted" and c["place_id"] in ("p1", "p2") and len(c["others"]) == 1
     assert GP.classify_candidates([], "X", "Coppell", [], [])["outcome"] == "no results"
     # A shared host (Facebook) never matches on host alone.
     assert GP.norm_website("https://facebook.com/") is None
@@ -117,7 +123,7 @@ def test_text_search_reresolved_with_website_phones(monkeypatch):
                  search=[{"id": PLACE_ID, "displayName": {"text": "Different Name"},
                           "nationalPhoneNumber": "(555) 555-0100"}])
     first = GP.read_google_listing("Example Heating & Air", "Coppell", None, [], [])
-    assert first.status == "not_checked" and first.review_queue
+    assert first.status == "absent" and "NO-GOOGLE-MATCH" in first.reason
     again = GP.reresolve(first, "Example Heating & Air", "Coppell", ["555-555-0100"], [])
     assert again.found and again.place_id_source == "text search: phone match"
     assert [c[0] for c in calls] == ["POST", "GET"]   # one search, one details call
@@ -167,14 +173,50 @@ def test_phone_search_after_zero_results_and_in_reresolve(monkeypatch):
     assert [c[0] for c in calls] == ["POST", "POST", "GET"]
 
 
-def test_several_matches_are_not_searched_further(monkeypatch):
+def test_several_matches_settled_not_searched_further(monkeypatch):
     calls = []
-    two = [{"id": "ChIJa", "nationalPhoneNumber": "(555) 555-0100"},
-           {"id": "ChIJb", "nationalPhoneNumber": "(555) 555-0100"}]
+    two = [{"id": "ChIJa", "displayName": {"text": "Other"}, "nationalPhoneNumber": "(555) 555-0100",
+            "userRatingCount": 3},
+           {"id": "ChIJb", "displayName": {"text": "Example"}, "nationalPhoneNumber": "(555) 555-0100",
+            "userRatingCount": 1}]
     _mock_two_searches(monkeypatch, {"Example, Coppell, TX": two}, _place(), calls)
     read = GP.read_google_listing("Example", "Coppell", None, ["(555) 555-0100"], [])
-    assert read.status == "not_checked" and "several matches" in read.reason
-    assert len(calls) == 1
+    assert read.found and read.place_id == "ChIJb" and "settled by name" in read.place_id_source
+    assert [c[0] for c in calls] == ["POST", "GET"]
+
+
+def test_several_matches_city_then_most_reviews():
+    a = {"id": "A", "displayName": {"text": "Chain"}, "nationalPhoneNumber": "(555) 555-0100",
+         "formattedAddress": "9 Congress Ave, Austin, TX", "userRatingCount": 900}
+    b = {"id": "B", "displayName": {"text": "Chain"}, "nationalPhoneNumber": "(555) 555-0100",
+         "formattedAddress": "1 Main St, Houston, TX", "userRatingCount": 10}
+    c = {"id": "C", "displayName": {"text": "Chain"}, "nationalPhoneNumber": "(555) 555-0100",
+         "formattedAddress": "2 Elm St, Houston, TX", "userRatingCount": 50}
+    out = GP.classify_candidates([a, b], "Chain", "Houston", ["(555) 555-0100"], [])
+    assert out["place_id"] == "B" and "address" in out["by"]
+    out = GP.classify_candidates([a, b, c], "Chain", "Houston", ["(555) 555-0100"], [])
+    assert out["place_id"] == "C" and out["others"] == ["B"]
+
+
+def test_name_and_street_close_name(monkeypatch):
+    p = {"id": "N", "displayName": {"text": "Example Heating and Air Houston"},
+         "formattedAddress": "4719 Strack Rd, Houston, TX 77069", "nationalPhoneNumber": "(555) 555-0999"}
+    c = GP.classify_candidates([p], "Example Heating & Air, LLC", "Houston", ["(555) 555-0100"], [],
+                               street="4719 Strack Rd Suite E")
+    assert c["outcome"] == "name and address" and c["place_id"] == "N"
+    look = dict(p, displayName={"text": "Example Plumbing"})
+    c = GP.classify_candidates([look], "Example Heating & Air", "Houston", ["(555) 555-0100"], [],
+                               street="4719 Strack Rd")
+    assert c["outcome"] == "no match"
+
+
+def test_name_and_address_read_flags_phone_differs(monkeypatch):
+    calls = []
+    p = {"id": "N", "displayName": {"text": "Example"}, "formattedAddress": "1 Elm St, Coppell, TX",
+         "nationalPhoneNumber": "(555) 555-0999"}
+    _mock_two_searches(monkeypatch, {"Example, Coppell, TX": [p]}, _place(), calls)
+    read = GP.read_google_listing("Example", "Coppell", None, ["(555) 555-0100"], [])
+    assert read.found and read.phone_differs and "not set on this match" in read.place_id_source
 
 
 def test_website_matches_on_the_registrable_domain():
@@ -298,7 +340,7 @@ def test_several_matches_tie_break_on_phone_and_website():
     assert out["outcome"] == "accepted" and out["place_id"] == "A"
     out = GP.classify_candidates([b, c], "X", "Houston", ["(555) 555-0100"],
                                  ["https://example-heating.test"])
-    assert out["outcome"] == "several matches"
+    assert out["outcome"] == "accepted" and out["others"]   # v2.27: settled, no review
 
 
 def test_without_key_google_items_stay_not_confirmed(monkeypatch):

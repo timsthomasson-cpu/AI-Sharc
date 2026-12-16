@@ -474,6 +474,8 @@ def norm_phone(raw: Optional[str]) -> Optional[str]:
     digits = _PHONE_DIGITS.sub("", raw)
     if len(digits) == 11 and digits.startswith("1"):
         digits = digits[1:]
+    if len(digits) == 10 and len(set(digits)) == 1:
+        return None   # Spec v2.27 s.6.6: 0000000000 is not a phone
     return digits if len(digits) == 10 else None
 
 
@@ -665,6 +667,15 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
                      % (pname, ev.get("reason") or "no read of this platform "
                         "in this audit", searched), defs)
     if status == "absent":
+        if item_id == "G6.1" and "NO-GOOGLE-MATCH" in (ev.get("reason") or ""):
+            # Spec v2.27 s.13 rule 3: nothing settled after every search.
+            row = _item(item_id, MISSING,
+                        "No Google listing matches your business name, phone and address "
+                        "after the search set (%s). Make your Google listing show the same "
+                        "name, phone and address as your website."
+                        % (ev.get("search") or "platform search"), defs)
+            row.gap_side, row.gap_reason = GAP_FIRM, "NO-GOOGLE-MATCH"
+            return row
         return _item(item_id, MISSING,
                      "No %s listing found for the firm after the search set (%s)."
                      % (pname, ev.get("search") or "platform search"), defs)
@@ -701,17 +712,39 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
         dup_note = (" Yelp shows %d listings for your business; ask Yelp to merge them "
                     "(other listings: %s)." % (len(ev["duplicates"]) + 1,
                                                ", ".join(ev["duplicates"])))
+    elif item_id == "G6.1" and ev.get("duplicates"):
+        # Spec v2.27 s.13 rule 1: duplicate Google listings, no points.
+        dup_note = (" Google shows %d listings for your business; ask Google to merge or "
+                    "remove the extra ones (other listings: %s)."
+                    % (len(ev["duplicates"]) + 1, ", ".join(ev["duplicates"])))
     if failed:
         row = _item(item_id, MISSING,
                     "%s found but does not match on: %s%s.%s"
                     % (found_text, ", ".join(failed),
                        (" — %s" % ev["mismatch"]) if ev.get("mismatch") else "",
                        dup_note), defs)
-        if item_id == "G6.3" and ev.get("phone_differs") and "phone" in failed:
+        if ev.get("website_no_phone") and "phone" in failed:
+            # Spec v2.27 s.4.3 rule 2b: the readable website shows no phone.
+            row.evidence += (" Your website shows no phone number an AI shopping agent can "
+                             "read: show your main phone number as text on every page, and "
+                             "in your structured data.")
+            row.gap_side, row.gap_reason = GAP_FIRM, "WEBSITE-NO-PHONE"
+        elif ev.get("website_no_name") and "name" in failed:
+            row.evidence += (" Your website shows no business name an AI shopping agent can "
+                             "read: show your business name as text on every page, and in "
+                             "your structured data.")
+            row.gap_side, row.gap_reason = GAP_FIRM, "WEBSITE-NO-NAME"
+        elif item_id == "G6.3" and ev.get("phone_differs") and "phone" in failed:
             # Spec v2.26: found by name and address, another phone -> firm side.
             row.evidence += (" Your Yelp listing shows a different phone from your "
                              "website: use the same phone on Yelp as on your website.")
             row.gap_side, row.gap_reason = GAP_FIRM, "YELP-PHONE-DIFFERS"
+        elif item_id == "G6.1" and ev.get("phone_differs") and "phone" in failed:
+            # Spec v2.27 s.13 rule 2: found by name and address, phone and website differ.
+            row.evidence += (" Your Google listing shows a different phone and website from "
+                             "your website: use the same phone and website on the listing as "
+                             "on your website.")
+            row.gap_side, row.gap_reason = GAP_FIRM, "GOOGLE-PHONE-DIFFERS"
         return row
     if unknown:
         return _item(item_id, NOT_ACCESSIBLE,
