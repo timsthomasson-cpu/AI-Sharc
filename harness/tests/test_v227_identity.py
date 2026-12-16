@@ -63,3 +63,28 @@ def test_engine_google_phone_differs_and_duplicates():
           "phone_differs": True, "website_match": False, "duplicates": ["m2"]}
     row = E.check_listing_item("G6.1", ev, E.Definitions())
     assert row.gap_reason == "GOOGLE-PHONE-DIFFERS" and "merge or remove" in row.evidence
+
+
+class _Ev:
+    def __init__(self, url):
+        self.source_url = url
+        self.accessible = True
+        self.reason = ""
+
+
+def test_redirect_to_unrelated_site_is_wrong_content():
+    pages = {"home_fetch": {"initial_html": _Ev("https://www.zaful.com/?lkid=1")},
+             "home_text": "Women and Men's Fashion Clothing sale"}
+    firm = {"name": "Brush Mechanical", "phone_recorded": "+1 713-937-9027"}
+    assert RA.left_for_other_site(pages, "http://brushmechanical.com/", firm) == "WRONG-CONTENT"
+    pages["home_fetch"]["initial_html"] = _Ev("https://forsale.godaddy.com/forsale/x.com")
+    assert RA.left_for_other_site(pages, "http://x.com/", firm) == "PARKED"
+
+
+def test_rebrand_redirect_naming_the_firm_is_fine():
+    pages = {"home_fetch": {"initial_html": _Ev("https://newbrand.com/")},
+             "home_text": "Brush Mechanical is now New Brand. Call 713-937-9027"}
+    firm = {"name": "Brush Mechanical", "phone_recorded": "+1 713-937-9027"}
+    assert RA.left_for_other_site(pages, "http://brushmechanical.com/", firm) == ""
+    pages["home_fetch"]["initial_html"] = _Ev("https://www.brushmechanical.com/home")
+    assert RA.left_for_other_site(pages, "http://brushmechanical.com/", firm) == ""
