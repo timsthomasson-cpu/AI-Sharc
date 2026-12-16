@@ -12,7 +12,9 @@ sees. For each firm in jobs.tsv (firm_id <TAB> website URL):
 
 No logins, no forms, nothing clicked. A block or CAPTCHA page is recorded as
 BLOCKED and the firm is left there. Output: runs\\<run label>\\reads.csv and
-runs\\<run label>\\pages\\*.html, which Claude loads into the database.
+runs\\<run label>\\pages\\*.html. When upload.cfg is present (16 Dec 2026), the run
+is then uploaded to the test database through uploader.py; reads that fail to
+upload are retried on the next run.
 
 Run:  py -3.13 pc_reader.py            (reads jobs.tsv in this folder)
 """
@@ -164,6 +166,9 @@ def read_firm(ctx, run, firm_id, url):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--upload-only":
+        upload_pending()
+        return
     jobs_file = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "jobs.tsv")
     with open(jobs_file, encoding="utf-8") as fh:
         jobs = [l.rstrip("\n").split("\t")[:2] for l in fh if l.strip() and not l.startswith("#")]
@@ -182,6 +187,21 @@ def main():
     homes = [r for r in run.rows if r["role"] == "home"]
     print("done: %d firms, %d read, %d pages saved; folder runs\\%s"
           % (len(homes), sum(1 for r in homes if r["file"]), sum(1 for r in run.rows if r["file"]), run.label))
+    upload_pending()
+
+
+def upload_pending():
+    """Upload this run and any earlier run with reads not yet uploaded (needs upload.cfg)."""
+    import uploader
+    if not uploader.config():
+        print("upload.cfg not found: pages kept on this computer only")
+        return
+    runs_dir = os.path.join(HERE, "runs")
+    for name in sorted(os.listdir(runs_dir)):
+        d = os.path.join(runs_dir, name)
+        # runs before 16 Dec 2026 (the 13 Dec Texas Strong test) are not uploaded
+        if name.startswith("pc-") and name >= "pc-2026-12-16" and os.path.exists(os.path.join(d, "reads.csv")):
+            uploader.upload_run(d)
 
 
 if __name__ == "__main__":

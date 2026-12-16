@@ -1,2 +1,5 @@
 __pycache__/
 *.pyc
+
+# PC reader upload key (never commit)
+pc/upload.cfg
