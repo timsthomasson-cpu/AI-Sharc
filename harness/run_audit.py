@@ -2665,6 +2665,42 @@ def left_for_other_site(pages, website_url, firm) -> str:
     return "WRONG-CONTENT"
 
 
+_PLACEHOLDER_PAGE_RE = re.compile(
+    r"site not found|this site is not published|does not have a domain assigned|"
+    r"^\s*index of /|account (?:has been )?suspended|this account has been suspended|"
+    r"website (?:is )?coming soon|site is under construction|default web site page|"
+    r"welcome to nginx|it works!|future home of", re.I | re.M)
+_PRIVACY_ONLY_RE = re.compile(r"^(?:\s*(?:do not sell or share my personal information|"
+                              r"privacy policy|cookie|terms)\W*)*$", re.I)
+
+
+def placeholder_or_empty(pages, firm) -> str:
+    """Spec v2.27 s.4.1.1 (amendment 2026-12-16): a home page that is a host's
+    placeholder (site not found / not published, a bare directory listing,
+    account suspended, coming soon) is SUSPENDED; a home page with almost no
+    text (under 150 characters) that names neither the firm nor its phone is
+    PARKED when only a privacy or parking line is left, else WRONG-CONTENT
+    (the domain does not serve the firm's site). '' otherwise."""
+    text = ((pages or {}).get("home_text") or "").strip()
+    html = (pages or {}).get("home_html") or ""
+    title = re.search(r"<title[^>]*>(.*?)</title>", html, re.S | re.I)
+    title = F.html_to_text(title.group(1)).strip() if title else ""
+    name = (firm or {}).get("name") or ""
+    phones = {norm_phone(p) for p in [(firm or {}).get("phone_recorded"), (firm or {}).get("phone")]} - {None}
+    names_firm = bool(name and norm_text(name) and norm_text(name) in norm_text(text)) or \
+        bool(phones and any(norm_phone(p) in phones for p in find_phones(text)))
+    if names_firm:
+        return ""
+    if _PLACEHOLDER_PAGE_RE.search(title) or (len(text) < 1500 and _PLACEHOLDER_PAGE_RE.search(text)):
+        return "SUSPENDED"
+    if len(text) < 150:
+        if _PRIVACY_ONLY_RE.match(text) or _PARKED_TEXT.search(text):
+            return "PARKED"
+        if text:
+            return "WRONG-CONTENT"
+    return ""
+
+
 def _website_access_evidence(pages, website_url, firm=None) -> dict:
     """The website-access fields for engine.website_access (Spec s.4.1.1)."""
     if not website_url:
@@ -2694,6 +2730,9 @@ def _website_access_evidence(pages, website_url, firm=None) -> dict:
         # A parking / domain-for-sale page (Spec s.4.1.1 PARKED, recorded
         # from the page read; auto-detected from 2026-12-09).
         reason = "PARKED"
+    if not reason and readable:
+        # Spec v2.27 s.4.1.1 (amendment): host placeholders and near-empty pages.
+        reason = placeholder_or_empty(pages, firm)
     if (not reason and initial is not None and initial.accessible
             and not readable and rendered_failed):
         # The initial HTML came back with no body text and the rendered
