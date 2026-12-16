@@ -361,6 +361,7 @@ def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
         return Evidence("website-rendered", url, today(), accessible=False,
                         reason="not attempted — no headless-browser renderer "
                         "installed in this environment")
+    final_url = url
     try:
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
@@ -370,6 +371,10 @@ def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
                           wait_until="domcontentloaded")
                 page.wait_for_timeout(settle_ms)
                 body = page.content()
+                # Spec v2.27 s.4.1.1: record where the page ended up, so a
+                # JavaScript redirect to another site (an expired domain, a
+                # domain-for-sale page) is seen.
+                final_url = getattr(page, "url", None) or url
             finally:
                 browser.close()
     except Exception as exc:  # noqa: BLE001 — a render failure is evidence
@@ -390,7 +395,7 @@ def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
     if is_challenge_page(body):
         return Evidence("website-rendered", url, today(), accessible=False,
                         reason="[BLOCKED] rendered read got a bot-check page")
-    return Evidence("website-rendered", url, today(), exact=body)
+    return Evidence("website-rendered", final_url, today(), exact=body)
 
 
 # ---------------------------------------------------------------------------
