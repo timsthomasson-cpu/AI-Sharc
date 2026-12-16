@@ -114,17 +114,22 @@ class TestGoogleAddressSearch(unittest.TestCase):
         GP.text_search = self._ts
 
     def test_name_and_street_match_phone_differs(self):
+        # v2.27: settled as the firm's listing (phone differs), no review queue.
         place = {"id": "ChIJx", "displayName": {"text": "Bayou City Air"},
                  "formattedAddress": "1200 Main St, Houston, TX 77002, USA",
                  "nationalPhoneNumber": "(713) 555-0199"}
         GP.text_search = lambda q, key: (True, [place], "")
-        read = GP.GoogleRead("not_checked", "2026-12-15T07:00:00-06:00", search="name; phone")
-        out = GP._with_address_search(read, "Bayou City Air", "Houston", "1200 Main St",
-                                      ["(713) 555-0100"], ["https://bayoucityair.example/"], "k")
-        self.assertFalse(out.found)
-        self.assertIn("GOOGLE-PHONE-DIFFERS", out.reason)
-        self.assertEqual(out.review_queue["reason"], "Google place ID: name and address match, phone differs")
-        self.assertEqual(out.review_queue["candidate_place_ids"], ["ChIJx"])
+        details = GP._details
+        GP._details = lambda pid, src, key, search: GP.GoogleRead(
+            "found", "2026-12-16T07:00:00-06:00", search=search, place_id=pid, place_id_source=src)
+        try:
+            read = GP.GoogleRead("not_checked", "2026-12-15T07:00:00-06:00", search="name; phone")
+            out = GP._with_address_search(read, "Bayou City Air", "Houston", "1200 Main St",
+                                          ["(713) 555-0100"], ["https://bayoucityair.example/"], "k")
+        finally:
+            GP._details = details
+        self.assertTrue(out.found and out.phone_differs)
+        self.assertIsNone(out.review_queue)
         self.assertIn("address search: Bayou City Air, 1200 Main St, Houston, TX", out.search)
 
     def test_no_results_is_absent(self):

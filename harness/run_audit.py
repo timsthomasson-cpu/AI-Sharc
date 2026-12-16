@@ -460,6 +460,17 @@ TIME_RE = re.compile(r"\d{1,2}(:\d{2})?\s*(?:am|pm|AM|PM)")
 # ---------------------------------------------------------------------------
 
 
+def tel_link_phones(html: str) -> list:
+    """Phones in tel: links (Spec v2.27 s.6.6: a tel: link counts as a phone
+    an agent can read)."""
+    out = []
+    for m in re.finditer(r'href=["\']tel:([^"\']+)["\']', html or "", re.I):
+        raw = urllib.parse.unquote(m.group(1)).strip()
+        if norm_phone(raw) and raw not in out:
+            out.append(raw)
+    return out
+
+
 def find_phones(text: str) -> list:
     """All phone numbers in a block of text, in order, de-duplicated."""
     seen, out = set(), []
@@ -513,16 +524,29 @@ _GENERIC_TITLE_WORDS = {
     "repairs", "service", "services", "installation", "replacement",
     "plumbing", "plumber", "electrical", "electrician", "roofing", "contractor",
     "contractors", "company", "houston", "tx", "texas", "best", "near", "me",
-    "and", "&", "the", "in", "of", "for", "your", "residential", "commercial"}
+    "and", "&", "the", "in", "of", "for", "your", "residential", "commercial",
+    # v2.27: service phrases seen as website names ("Air Duct Cleaning")
+    "duct", "ducts", "cleaning", "cleaner", "vent", "vents", "dryer", "mold",
+    "removal", "remediation", "insulation", "attic", "furnace", "furnaces",
+    "maintenance", "tune", "up", "emergency"}
+
+
+_DOMAIN_NAME_RE = re.compile(r"^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|us|biz|info|co|io|pro|services?|tx\.us)$", re.I)
 
 
 def is_placeholder_name(name: str | None) -> bool:
     """True for a candidate name that is a challenge, error or placeholder
-    page title, or only generic trade words."""
+    page title, or only generic trade words. From Spec v2.27 s.6.6 also a
+    bare domain name ('EARTHAIRCONDITIONING.COM') and a text with digits and
+    fewer than two words of letters ('Houston A 3')."""
     c = (name or "").strip()
     if not c:
         return True
     if _PLACEHOLDER_TITLE_RE.match(c):
+        return True
+    if _DOMAIN_NAME_RE.match(c.replace(" ", "")):
+        return True
+    if re.search(r"\d", c) and len(re.findall(r"[A-Za-z]{2,}", c)) < 2:
         return True
     words = re.findall(r"[a-z/&]+", c.lower())
     return bool(words) and all(w in _GENERIC_TITLE_WORDS for w in words)
@@ -531,16 +555,21 @@ def is_placeholder_name(name: str | None) -> bool:
 def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
     """The business name as shown on the website, and how it was found.
 
-    Priority: LocalBusiness JSON-LD name (the business's own structured
-    name), then og:site_name, then the firm name if it appears in the
-    visible text, then the <title>'s first segment. Returns (name, method).
+    Spec v2.27 s.6.6 order: the LocalBusiness / Organization JSON-LD name,
+    og:site_name, the firm name when it appears in the visible text, the
+    header logo's alt text, then the <title>'s first segment. A candidate
+    that is a placeholder, a bare domain or a service phrase is skipped and
+    the next one is tried. Returns (name, method); (None, why) when the
+    website shows no name.
     """
+    tried = []
     ld = F.parse_json_ld(html or "")
     node = ld.get("node") or {}
     if node.get("name"):
         name = _clean_site_name(str(node["name"]), firm_name)
-        if name:
+        if name and not is_placeholder_name(name):
             return name, "json-ld name"
+        tried.append("json-ld name %r not a business name" % str(node["name"])[:60])
     m = re.search(
         r'<meta[^>]+property=["\']og:site_name["\'][^>]+content=["\']([^"\']+)',
         html or "", re.I)
@@ -548,18 +577,36 @@ def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
         name = _clean_site_name(m.group(1), firm_name)
         if name and not is_placeholder_name(name):
             return name, "og:site_name"
+        tried.append("og:site_name not a business name")
     text = F.html_to_text(html or "")
     if firm_name and norm_text(firm_name) in norm_text(text):
         return firm_name, "firm name found in visible text"
+    for m in re.finditer(r"<img[^>]+>", html or "", re.I):
+        tag = m.group(0)
+        if not re.search(r"logo", tag, re.I):
+            continue
+        a = re.search(r'alt=["\']([^"\']+)', tag, re.I)
+        if a:
+            name = _clean_site_name(re.sub(r"(?i)\blogo\b", "", a.group(1)).strip(" -|"), firm_name)
+            if name and not is_placeholder_name(name):
+                return name, "header logo alt text"
+        break
     m = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.S | re.I)
     if m:
         title = F.html_to_text(m.group(1)).strip()
         name = _clean_site_name(title, firm_name)
         if name and not is_placeholder_name(name) and not is_placeholder_name(title):
             return name, "page <title> first segment"
+        # The part after the separator can be the business name
+        # ("AC Repair Houston | Smith Air").
+        for sep in (" | ", " – ", " — ", " - ", ":"):
+            if sep in title:
+                tail = title.rsplit(sep, 1)[1].strip()
+                if tail and not is_placeholder_name(tail):
+                    return tail, "page <title> last segment"
         if name:
-            return None, "page <title> is a placeholder or challenge page, not a name"
-    return None, "no name found"
+            return None, "page <title> is a placeholder, a domain or a service phrase, not a name"
+    return None, "no name found" + ("; " + "; ".join(tried) if tried else "")
 
 
 def find_service_page(home_html: str, home_url: str) -> str | None:
@@ -1875,8 +1922,13 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
 
     # Phones and names across sources.
     website_phones = []
-    for src in (home_scan, svc_scan):
+    # Spec v2.27 s.6.6: every page read counts (home, service, contact, the
+    # C2 and warranty pages), and tel: links in the HTML.
+    for src in (home_scan, svc_scan, contact_scan, c2_scan, w_scan):
         website_phones.extend(src["phones"])
+    if site_pages:
+        for key in ("home_html", "service_html", "c2_html"):
+            website_phones.extend(tel_link_phones(pages.get(key) or ""))
     if site_pages and pages.get("home_json_ld", {}).get("node", {}).get("telephone"):
         website_phones.append(
             str(pages["home_json_ld"]["node"]["telephone"]))
@@ -2023,21 +2075,33 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         website title that is not the firm's name does not fail the listing."""
         name_ok = (norm_text(cand_name) == norm_text(ref_name)
                    if cand_name and ref_name else None)
-        if cand_name and alt_name and name_ok is not True and \
+        # Spec v2.27 s.4.3 rule 2b: a readable website that shows no name or no
+        # phone fails the match firm side (WEBSITE-NO-NAME / WEBSITE-NO-PHONE).
+        no_name = bool(use_site and site_pages and not ref_name and cand_name)
+        no_phone = bool(use_site and site_pages and not ref_phones and cand_phone)
+        if no_name:
+            name_ok = False
+        if cand_name and alt_name and name_ok is not True and not no_name and \
                 norm_text(cand_name) == norm_text(alt_name):
             name_ok = True
         if not cand_phone:
             phone_ok = False
         elif ref_phones:
             phone_ok = norm_phone(cand_phone) in ref_phones
+        elif no_phone:
+            phone_ok = False
         else:
             phone_ok = None
         cat_ok = category_fits_trade(cand_cats, trade)
         mismatch = []
-        if name_ok is False:
+        if no_name:
+            mismatch.append("the website shows no business name to match the listing against")
+        elif name_ok is False:
             mismatch.append("listing name differs from %r" % ref_name if redact else
                             "listing name %r does not match %r" % (cand_name, ref_name))
-        if phone_ok is False:
+        if no_phone:
+            mismatch.append("the website shows no phone number to match the listing against")
+        elif phone_ok is False:
             mismatch.append(("listing phone %s the unique primary phone (%s)"
                              % ("is not published" if not cand_phone else "is not",
                                 ", ".join(sorted(ref_phones)) or "none"))
@@ -2051,7 +2115,8 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                             "listing categories (%s) do not fit %s"
                             % (", ".join(cand_cats or []), trade))
         return {"name_match": name_ok, "phone_match": phone_ok,
-                "category_match": cat_ok, "mismatch": "; ".join(mismatch)}
+                "category_match": cat_ok, "mismatch": "; ".join(mismatch),
+                "website_no_name": no_name, "website_no_phone": no_phone}
 
     # G6.1 Google: the Places API read (place ID confirmed by phone or
     # website, Spec s.13). No service area is tested for Google (s.6.3).
@@ -2068,8 +2133,14 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         g_dom = GP.site_domain(GP.norm_website(gf.get("website")))
         g61["website_match"] = bool(g_dom and own_site and
                                     g_dom == GP.site_domain(GP.norm_website(own_site)))
+        # Spec v2.27 s.13: found by name and address with another phone and
+        # website (firm side, GOOGLE-PHONE-DIFFERS); duplicate listings.
+        g61["phone_differs"] = bool(getattr(google, "phone_differs", False))
+        g61["duplicates"] = [GP.maps_url(i) for i in (getattr(google, "others", None) or [])]
+        if g61["phone_differs"]:
+            g61["website_match"] = False
     elif google.status == "absent":
-        g61 = {"status": "absent", "search": google.search}
+        g61 = {"status": "absent", "search": google.search, "reason": google.reason}
     else:
         g61 = {"status": "not_checked", "reason": google.reason,
                "search": google.search}
@@ -2531,10 +2602,27 @@ _PARKED_TEXT = re.compile(
     r"related searches|sedo domain parking|hugedomains|dan\.com|afternic", re.I)
 
 
+_PARKING_HOSTS = ("forsale.godaddy.com", "godaddy.com/forsale", "sedo.com", "afternic.com",
+                  "dan.com", "hugedomains.com", "parkingcrew.net", "bodis.com",
+                  "above.com", "undeveloped.com", "atom.com", "squadhelp.com",
+                  "brandbucket.com", "domainmarket.com", "buydomains.com")
+
+
+def is_parking_host(final_url: str) -> bool:
+    """Spec v2.27 s.4.1.1: a home page that redirects to a domain-for-sale or
+    parking host is PARKED, whatever the page's length."""
+    u = (final_url or "").lower()
+    host = urllib.parse.urlsplit(u).netloc
+    return any(h in host or (("/" in h) and h in u) for h in _PARKING_HOSTS)
+
+
 def is_parked_page(text: str, final_url: str) -> bool:
     """A parking / domain-for-sale page: a short page with a parking phrase,
     or a parking path ('/lander') on a short page. A full firm website that
-    happens to mention one phrase is not parked."""
+    happens to mention one phrase is not parked. From v2.27 a redirect to a
+    domain-for-sale or parking host is parked whatever its length."""
+    if is_parking_host(final_url):
+        return True
     path = urllib.parse.urlsplit(final_url or "").path.lower()
     short = len(text or "") < 1500
     if not short:
