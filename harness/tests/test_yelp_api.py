@@ -123,3 +123,16 @@ def test_http_error_reason_has_no_key(monkeypatch):
     r = YA.read_yelp_listing("Example", "Houston", phone="7135550100", key=KEY)
     assert r.status == "not_checked" and r.calls == 1
     assert "401" in r.reason and "TOKEN_INVALID" in r.reason and KEY not in r.reason
+
+
+def test_several_listings_city_fallback(monkeypatch):
+    # A chain's shared number: the listing in the firm's town wins over a
+    # busier listing elsewhere when no street address matches (v2.26 rule 3 ii).
+    austin = dict(BIZ, id="aus", review_count=500,
+                  location={"address1": "9 Congress Ave", "city": "Austin", "zip_code": "78701"})
+    houston = dict(BIZ, id="hou", review_count=20,
+                   location={"address1": "1235 N Loop West", "city": "Houston", "zip_code": "77008"})
+    _mock(monkeypatch, {"/businesses/search/phone": (200, {"businesses": [austin, houston]}, "")})
+    r = YA.read_yelp_listing("Example Heating & Air", "Houston", phone="7135550100", key=KEY,
+                             address="1235 N Loop W Ste 517, Houston, TX")
+    assert r.found and r.business_id == "hou" and r.settled_by == "address"
