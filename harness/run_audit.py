@@ -1224,6 +1224,7 @@ def fetch_firm_pages(firm: dict, website_url: str, notes: list) -> dict:
         ev = F.fetch_url(contact_url)
         if ev.accessible and ev.exact:
             contact_text = F.html_to_text(ev.exact)
+            out["contact_html"] = ev.exact
             notes.append("Contact page fetched: %s" % contact_url)
         else:
             notes.append("Contact page linked but not readable: %s (%s)"
@@ -1466,11 +1467,13 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 NON_BUSINESS_LOCAL = {"noreply", "donotreply", "no-reply", "abuse",
                       "postmaster", "mailer-daemon", "unsubscribe"}
 
-# Do-not-harvest wording (Spec s.4.2, notice type 4). Two different
-# notices, different effects: a term prohibiting harvesting or unsolicited
-# commercial email BARS an advertising email; a CAN-SPAM-style notice
-# that the site will not give/sell/transfer addresses warns against
-# automated harvesting but does not by itself bar a single manual email.
+# Do-not-harvest wording (Spec v2.28 s.4.2 item 4). Four types:
+# 'prohibiting' (a term prohibiting harvesting or unsolicited email) and
+# 'address-notice' (the site will not give/sell/transfer email addresses
+# or contact details) BAR advertising email to an address AI Sharc
+# collected automatically from that site; 'privacy-only' (general privacy
+# wording, the "Do Not Sell or Share My Personal Information" link, SMS
+# consent) is recorded but does not bar it; 'none'.
 PROHIBITING_PATTERNS = (
     r"do not harvest",
     r"harvest(?:ing)?[^.]{0,80}prohibit",
@@ -1480,12 +1483,56 @@ PROHIBITING_PATTERNS = (
     r"no unsolicited (?:commercial )?email",
     r"do not send[^.]{0,80}unsolicited",
 )
-CAN_SPAM_STYLE_PATTERNS = (
+ADDRESS_NOTICE_PATTERNS = (
+    r"(?:will not|won't|do not|don't|never|not)\s+(?:give|sell|transfer|share|rent|disclose|trade|lease)[^.]{0,80}(?:e-?mail|contact (?:details|information))",
+    r"(?:e-?mail address(?:es)?|contact (?:details|information))[^.]{0,80}(?:will not|won't|never|not)\s+be\s+(?:given|sold|transferred|shared|rented|disclosed|traded|leased)",
+)
+PRIVACY_ONLY_PATTERNS = (
     r"will not (?:give|sell|transfer|share|disclose)[^.]{0,80}(?:address|email|information)",
     r"do not sell[^.]{0,80}(?:personal )?(?:information|data)",
     r"we do not (?:sell|share|rent)[^.]{0,40}(?:your )?(?:personal )?(?:information|data)",
-    r"will never (?:sell|share|give)[^.]{0,80}(?:address|email|information)",
+    r"will never (?:sell|share|give)[^.]{0,80}(?:address|information)",
+    r"do not sell or share my personal information",
+    r"(?:sms|text message|mobile)[^.]{0,80}(?:consent|opt-in)[^.]{0,80}(?:not|never)\s+(?:be\s+)?(?:sold|shared)",
 )
+CAN_SPAM_STYLE_PATTERNS = PRIVACY_ONLY_PATTERNS   # name before v2.28
+BARRING_NOTICES = ("prohibiting", "address-notice")
+POSTAL_ADDRESS = "PO Box 1622, Coppell, TX 75019"   # Spec v2.28 s.4.2 (Tim 2026-12-17)
+
+
+def _mailto_emails(html: str) -> list:
+    """Addresses in click-to-email (mailto:) links (Spec v2.28 s.4.2 item 1)."""
+    out = []
+    for m in re.finditer(r'href=["\']\s*mailto:([^"\'?]+)', html or "", re.I):
+        addr = urllib.parse.unquote(m.group(1)).strip()
+        out += [a for a in _find_emails(addr) if a not in out]
+    return out
+
+
+def _jsonld_emails(html: str) -> list:
+    """The "email" values in the page's JSON-LD blocks (Spec v2.28 s.4.2 item 1)."""
+    out = []
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>',
+                            html or "", re.S | re.I):
+        try:
+            data = json.loads(block.strip())
+        except (ValueError, TypeError):
+            continue
+
+        def walk(x):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if k.lower() == "email" and isinstance(v, str):
+                        for a in _find_emails(v.replace("mailto:", "")):
+                            if a not in out:
+                                out.append(a)
+                    else:
+                        walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(data)
+    return out
 
 
 def _find_emails(text: str) -> list:
@@ -1534,13 +1581,36 @@ def check_delivery(pages, firm: dict, run_date: str) -> dict:
     terms_url = (pages or {}).get("terms_url")
     home_url = (pages or {}).get("home_url")
 
-    contact_emails = _find_emails(contact_text)
-    footer_emails = _find_emails(home_text)
-    other_emails = _find_emails(privacy_text + "\n" + terms_text)
-    all_emails = []
-    for e in contact_emails + footer_emails + other_emails:
-        if e not in all_emails:
-            all_emails.append(e)
+    home_html = (pages or {}).get("home_html") or ""
+    contact_html = (pages or {}).get("contact_html") or ""
+
+    # Where each address was found (Spec v2.28 s.4.2.1 source_type), in
+    # the s.4.2 order. A mailto link or structured-data email counts as
+    # part of the page it is on.
+    sources = []
+
+    def add(emails, source_type, url):
+        for e in emails:
+            if not any(x["email"] == e for x in sources):
+                sources.append({"email": e, "source_type": source_type,
+                                "source_url": url or ""})
+
+    contact_text_emails = _find_emails(contact_text)
+    contact_mailto = _mailto_emails(contact_html)
+    home_text_emails = _find_emails(home_text)
+    home_mailto = _mailto_emails(home_html)
+    home_ld = _jsonld_emails(home_html) + [e for e in _jsonld_emails(contact_html)]
+    add(contact_text_emails, "website contact page", contact_url)
+    add(contact_mailto, "website click-to-email link", contact_url)
+    add(home_text_emails, "website footer", home_url)
+    add(home_mailto, "website click-to-email link", home_url)
+    add(home_ld, "website structured data", home_url)
+    add(_find_emails(privacy_text), "website other page", (pages or {}).get("privacy_url"))
+    add(_find_emails(terms_text), "website other page", (pages or {}).get("terms_url"))
+
+    contact_emails = list(dict.fromkeys(contact_text_emails + contact_mailto))
+    footer_emails = list(dict.fromkeys(home_text_emails + home_mailto + home_ld))
+    all_emails = [x["email"] for x in sources]
 
     # Primary email address (Spec s.4.2, decided order, no discretion).
     # Rule 1 needs a listing email, which the runner's listing extracts
@@ -1560,56 +1630,45 @@ def check_delivery(pages, firm: dict, run_date: str) -> dict:
 
     # Do-not-harvest notice: search footer, Privacy, Terms, Contact.
     # The footer/homepage text is searched first; Privacy and Terms next.
-    sources = [(home_text, home_url, "footer/homepage"),
+    notice_sources = [(home_text, home_url, "footer/homepage"),
                (privacy_text, privacy_url, "Privacy Policy"),
                (terms_text, terms_url, "Terms"),
                (contact_text, contact_url, "Contact page")]
-    prohibiting = ""
-    prohibiting_page = ""
-    can_spam_style = ""
-    can_spam_page = ""
-    for text, url, label in sources:
+    found = {}
+    for text, url, label in notice_sources:
         if not text:
             continue
-        if not prohibiting:
-            hit = _notice_search(text, PROHIBITING_PATTERNS)
-            if hit:
-                prohibiting, prohibiting_page = hit, url or label
-        if not can_spam_style:
-            hit = _notice_search(text, CAN_SPAM_STYLE_PATTERNS)
-            if hit:
-                can_spam_style, can_spam_page = hit, url or label
-    if prohibiting:
-        notice_type = "prohibiting"
-        notice_wording = prohibiting
-        notice_page = prohibiting_page
-    elif can_spam_style:
-        notice_type = "can-spam-style"
-        notice_wording = can_spam_style
-        notice_page = can_spam_page
-    else:
-        notice_type = "none"
-        notice_wording = ""
-        notice_page = ""
+        for kind, pats in (("prohibiting", PROHIBITING_PATTERNS),
+                           ("address-notice", ADDRESS_NOTICE_PATTERNS),
+                           ("privacy-only", PRIVACY_ONLY_PATTERNS)):
+            if kind not in found:
+                hit = _notice_search(text, pats)
+                if hit:
+                    found[kind] = (hit, url or label)
+    notice_type = next((k for k in ("prohibiting", "address-notice", "privacy-only")
+                        if k in found), "none")
+    notice_wording, notice_page = found.get(notice_type, ("", ""))
 
-    # Decision rule (Spec s.4.2). Advertising email may be sent only if a
-    # published business email was found, no prohibiting notice was found,
-    # and CAN-SPAM can be met. CAN-SPAM cannot be met in this run: AI
-    # Sharc has no valid business postal address for a CAN-SPAM-compliant
-    # footer (known gap since 2026-11-03), so the route is website
-    # verification only for every firm in this run.
+    # Decision rule (Spec v2.28 s.4.2). Advertising email may be sent only
+    # to a single Primary email, with no barring notice, meeting CAN-SPAM
+    # (postal address PO Box 1622, Coppell, TX 75019, from 2026-12-17).
+    # Opt-outs live on the firm record (Firm emails, s.4.2.1), not here.
     email_found = bool(all_emails)
     if not email_found:
         route = "website verification only"
         route_reason = "no published business email found"
-    elif notice_type == "prohibiting":
+    elif notice_type in BARRING_NOTICES:
         route = "website verification only"
-        route_reason = "prohibiting do-not-harvest notice found"
+        route_reason = ("%s do-not-harvest notice found (address collected "
+                        "automatically)" % notice_type)
+    elif primary_email in ("Multiple", "None", ""):
+        route = "website verification only"
+        route_reason = "no single Primary email address (s.4.2 rule 4)"
     else:
-        route = "website verification only"
-        route_reason = ("CAN-SPAM requirements cannot be met: no valid "
-                        "business postal address for a CAN-SPAM-compliant "
-                        "footer (known gap since 2026-11-03)")
+        route = "advertising email allowed"
+        route_reason = ("Primary email, no barring notice, CAN-SPAM can be met "
+                        "(postal address %s); sent through Wishpond, subject to "
+                        "opt-outs on the firm record" % POSTAL_ADDRESS)
     return {
         "firm_id": firm["firm_id"],
         "firm": firm["name"],
@@ -1630,9 +1689,10 @@ def check_delivery(pages, firm: dict, run_date: str) -> dict:
         "notice_wording": notice_wording,
         "notice_wording_page": notice_page or "",
         "notice_type": notice_type,
-        "can_spam_requirements_met": "No",
-        "can_spam_note": route_reason if route_reason.startswith("CAN-SPAM")
-                         else "CAN-SPAM postal address not available",
+        "email_sources": sources,
+        "can_spam_requirements_met": "Yes",
+        "can_spam_note": ("Postal address %s; unsubscribe through Wishpond, "
+                          "honoured within 10 business days" % POSTAL_ADDRESS),
         "delivery_route": route,
         "delivery_route_reason": route_reason,
         "note": ("Delivery Check is internal only, not scored, and does not "
@@ -2850,8 +2910,8 @@ def _run_record_primary_email(delivery: dict | None) -> tuple:
     when a prohibiting do-not-harvest notice bars collection of the
     address (notice_type 'prohibiting': a term prohibiting harvesting
     or unsolicited commercial email) — in those cases both fields are
-    None, never an invented address. A can-spam-style notice is a
-    warning against automated harvesting, not a bar on collection, so
+    None, never an invented address. An address notice (v2.28; called
+    can-spam-style before) bars advertising email, not collection, so
     it does not null the address."""
     if not delivery:
         return None, None
@@ -3623,16 +3683,14 @@ def write_run_report(out_root: str, summaries: list, eligible: list) -> str:
         n_email = sum(1 for d in dc if d.get("primary_email")
                       not in ("", "None", "Multiple"))
         n_prohib = sum(1 for d in dc if d.get("notice_type") == "prohibiting")
-        n_style = sum(1 for d in dc if d.get("notice_type") == "can-spam-style")
+        n_style = sum(1 for d in dc if d.get("notice_type") == "address-notice")
+        n_allowed = sum(1 for d in dc if d.get("delivery_route") == "advertising email allowed")
         lines.append("- **Delivery check written for %d of %d firms.** "
                      "Primary email found for %d; prohibiting "
-                     "do-not-harvest notice for %d; CAN-SPAM-style notice "
-                     "for %d. **Advertising email is website verification "
-                     "only for every firm in this run** — CAN-SPAM cannot "
-                     "be met (no valid business postal address for a "
-                     "CAN-SPAM-compliant footer, known gap since "
-                     "2026-11-03)."
-                     % (len(dc), len(summaries), n_email, n_prohib, n_style))
+                     "do-not-harvest term for %d; address notice for %d; "
+                     "advertising email allowed for %d (Spec v2.28; subject "
+                     "to opt-outs on the firm record)."
+                     % (len(dc), len(summaries), n_email, n_prohib, n_style, n_allowed))
         for d in dc:
             lines.append("  - %s: primary email %s; notice %s; route %s."
                          % (d["firm"], d.get("primary_email") or "none",
