@@ -2221,9 +2221,10 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                    "%s)" % firm["meta_feed_sweep"]
                    if firm.get("meta_feed_sweep") else "")}
     elif disc.get("meta_feed_checked") or firm.get("meta_feed_checked"):
+        checked = disc.get("meta_feed_checked") or firm.get("meta_feed_checked")
         g62 = {"status": "absent",
-               "search": "Meta place feed for the area (%s)"
-               % (disc.get("meta_feed_checked") or firm.get("meta_feed_checked"))}
+               "search": checked if str(checked).startswith("Muse Meta place lookup")
+               else "Meta place feed for the area (%s)" % checked}
     else:
         g62 = {"status": "not_checked",
                "reason": "no Meta place ID, and the Meta place feed for the "

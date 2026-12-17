@@ -112,10 +112,26 @@ def attach_meta_sweep(cur, reg):
         rec["read_at"] = rec["read_at"].isoformat() if rec["read_at"] is not None else None
         rec["categories"] = list(rec["categories"] or [])
         recs.setdefault(r[0], rec)
+    # The Muse by-firm lookup's result per firm (staging.meta_lookup_results). A firm on the lookup list
+    # that Muse looked up and found no place for ("not_found"), or whose several matches none matched by
+    # phone or website (Spec v2.22), has no Meta place: a finding the firm can fix (Spec s.4.3 rule 2b),
+    # not "not looked up".
+    looked = {}
+    try:
+        cur.execute("select firm_id, status from staging.meta_lookup_results where sweep_id = %s "
+                    "and firm_id = any(%s)", (sweep_id, ids))
+        looked = dict(cur.fetchall())
+    except Exception as exc:  # noqa: BLE001 — the table is optional (older databases)
+        cur.connection.rollback()
+        print("no Meta lookup results table (%s)" % exc)
     for f in reg["firms"]:
         f["meta_feed_sweep"] = sweep_id
         if f["firm_id"] in recs:
             f["meta_place_record"] = recs[f["firm_id"]]
+        elif looked.get(f["firm_id"]) in ("not_found", "several_matches"):
+            f["meta_feed_checked"] = "Muse Meta place lookup %s: %s" % (
+                sweep_id, "no place found" if looked[f["firm_id"]] == "not_found"
+                else "several places, none matching the firm's phone or website")
     reg["query"]["meta_place_sweep"] = sweep_id
     return len(recs)
 

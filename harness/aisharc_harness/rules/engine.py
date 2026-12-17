@@ -676,6 +676,15 @@ def check_listing_item(item_id: str, ev: Dict[str, Any],
                         % (ev.get("search") or "platform search"), defs)
             row.gap_side, row.gap_reason = GAP_FIRM, "NO-GOOGLE-MATCH"
             return row
+        if item_id == "G6.2":
+            # Spec v2.25 s.4.3 rule 2b: looked up and no Meta place found is
+            # firm side (v2.22 s.13: "no Meta place found").
+            row = _item(item_id, MISSING,
+                        "No Meta place found for your business (%s). Set up your Facebook "
+                        "Page as a local business with the same name, phone and address as "
+                        "your website." % (ev.get("search") or "Meta place lookup"), defs)
+            row.gap_side, row.gap_reason = GAP_FIRM, "NO-META-PLACE"
+            return row
         return _item(item_id, MISSING,
                      "No %s listing found for the firm after the search set (%s)."
                      % (pname, ev.get("search") or "platform search"), defs)
