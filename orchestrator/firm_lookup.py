@@ -9,8 +9,10 @@ Approved by Tim 2026-11-29 (Spec v2.14 §13 'Google place ID', lookup before aud
   2. The accepted listing gives the firm its website, phone and Google place ID. If that place ID, website
      or phone already belongs to another firm in the list, the mention is a duplicate: its agent mentions
      are linked to that firm, the firm records it in merged_from, and the duplicate is no longer audited.
-  3. Several matching results, or none, go to the review queue; the firm stays without identity and is
-     not audited ("identity not confirmed").
+  3. Spec v2.29 (Tim 2026-12-17): nothing goes to the review queue. Several matching results are settled as
+     for Google listings (v2.27): the one with the most reviews. No match: the firm stays without identity
+     and is not audited ("identity not confirmed"). A place held by a firm outside the Houston area is not
+     merged (the firm stays without identity), and is reported.
 
 Only the place ID, website, phone and address are written to the firm list (the firm's own contact
 facts, as for the 2026-11-22 Google-confirmed load); no other Google content is stored.
@@ -62,13 +64,19 @@ def location_ok(place_address, agent_address):
     return bool(HOUSTON_ZIP.search(addr))
 
 
+TODAY = __import__("datetime").date.today().isoformat()
+
+
 def classify(firm, places):
     hits = [p for p in places
             if name_matches(firm["name"], GP._place_name(p)) and location_ok(p.get("formattedAddress"), firm["address"])]
     ids = list(dict.fromkeys(p.get("id") for p in hits if p.get("id")))
     if len(ids) == 1:
         return "accepted", hits[0]
-    return ("several matches" if len(ids) > 1 else "no match"), None
+    if len(ids) > 1:
+        # Spec v2.29: settled as for Google listings (v2.27 s.13 rule 1), most reviews.
+        return "accepted", max(hits, key=lambda p: p.get("userRatingCount") or 0)
+    return "no match", None
 
 
 def main():
@@ -79,7 +87,7 @@ def main():
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
-    out = {"accepted": 0, "merged": 0, "several matches": 0, "no match": 0, "search failed": 0}
+    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "no match": 0, "search failed": 0}
     with connect() as con, con.cursor() as cur:
         cur.execute("""select distinct f.firm_id, f.name, f.address, coalesce(f.town, 'Houston')
                        from firms f join agent_run_firms m on m.firm_id = f.firm_id join agent_runs r using (run_id)
@@ -103,15 +111,6 @@ def main():
             if outcome != "accepted":
                 out[outcome] += 1
                 print("%s: %s (%d results)" % (firm["firm_id"], outcome, len(places)))
-                if not dry:
-                    cur.execute("""insert into firm_review_queue (candidate_firm_id, source, reason, rung_tried, values_seen, note)
-                                   select %s::text, %s::text, %s::text, 'Google lookup by name and town', %s::jsonb, %s::text
-                                   where not exists (select 1 from firm_review_queue q where q.candidate_firm_id = %s
-                                                     and q.source = 'firm lookup 2026-11-29' and q.status = 'open')""",
-                                (firm["firm_id"], "firm lookup 2026-11-29", "several Google place matches"
-                                 if outcome == "several matches" else "name-only match",
-                                 json.dumps({"search": query, "results": len(places)}),
-                                 "Identity not confirmed: not audited until a person links it (Tim, 2026-11-29).", firm["firm_id"]))
                 continue
             pid, site = place.get("id"), place.get("websiteUri")
             phone = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
@@ -128,16 +127,8 @@ def main():
                 if taddr and re.search(r"\b\d{5}\b", taddr) and not HOUSTON_ZIP.search(taddr):
                     # 2026-11-29 and 2026-12-01: Service Experts Houston was merged into a San Antonio record that
                     # holds the Houston place ID. A firm outside the Houston area is never a merge target here.
-                    out["several matches"] += 1
-                    print("%s: place %s is held by %s outside Houston (%s) -> review queue" % (firm["firm_id"], pid, row[0], taddr))
-                    if not dry:
-                        cur.execute("""insert into firm_review_queue (candidate_firm_id, source, reason, rung_tried, values_seen, note)
-                                       select %s::text, 'firm lookup', 'conflict on place ID', 'Google lookup by name and town', %s::jsonb, %s::text
-                                       where not exists (select 1 from firm_review_queue q where q.candidate_firm_id = %s
-                                                         and q.reason = 'conflict on place ID' and q.status = 'open')""",
-                                    (firm["firm_id"], json.dumps({"place": pid, "held_by": row[0]}),
-                                     "Google place is held by a firm outside the Houston area; not merged.", firm["firm_id"]))
-                        con.commit()
+                    out["held outside Houston"] += 1
+                    print("%s: place %s is held by %s outside Houston (%s) -> not merged, identity not confirmed" % (firm["firm_id"], pid, row[0], taddr))
                     continue
                 target = row[0]
                 out["merged"] += 1
@@ -148,7 +139,7 @@ def main():
                     cur.execute("update firms set merged_from = coalesce(merged_from, '[]'::jsonb) || to_jsonb(%s::text), "
                                 "google_place_id = coalesce(google_place_id, %s::text) where firm_id = %s", (firm["firm_id"], pid, target))
                     cur.execute("update firms set notes = concat_ws(' ', notes, %s::text) where firm_id = %s",
-                                ("Merged into %s by the Google lookup of 2026-11-29; no longer audited." % target, firm["firm_id"]))
+                                ("Merged into %s by the Google lookup of %s; no longer audited." % (target, TODAY), firm["firm_id"]))
             else:
                 out["accepted"] += 1
                 print("%s: accepted place %s (%s)" % (firm["firm_id"], pid, host or "no website"))
@@ -158,7 +149,7 @@ def main():
                                      verification_status = 'verified',
                                      notes = concat_ws(' ', notes, %s::text) where firm_id = %s""",
                                 (pid, site, phone, place.get("formattedAddress"),
-                                 "Google place found by name and town, 2026-11-29 lookup (Tim's rule).", firm["firm_id"]))
+                                 "Google place found by name and town, %s lookup (Tim's rule; Spec v2.29: most reviews if several)." % TODAY, firm["firm_id"]))
             if not dry:
                 con.commit()
         if not dry:
