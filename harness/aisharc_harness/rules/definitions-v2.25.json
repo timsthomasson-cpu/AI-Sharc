@@ -1,6 +1,6 @@
 {
  "source": "AI Sharc Audit Specification v2.25 (decided by Tim 2026-12-15), points allocation v5: 32 Items in 7 Categories, 100 points (C2.5 to C2.8, C5.3 and C7.5 added; C1.2, G6.2, C6.1 and G1 at 0 points, kept as advice); bands A 60+, B 45-59, C 30-44, D below 30. C3.2 is the un-scored Section 4 Ranking Suggestion; S1-S17 the Section 6 Ranking Suggestions. Used by the scored audit (rules/engine.py, load_audit_definitions). definitions-v2.21.json and earlier are kept for re-reading older audits.",
- "spec_version": "2.25",
+ "spec_version": "2.29",
  "items": [
   {
    "id": "C1.1",
@@ -13,20 +13,6 @@
    "evidence": "Platform, rating, count, URL, date; own-site claim flagged if not corroborated",
    "pass_with_warning": "Rating readable on one platform only, other platforms Not accessible — warning names the platform",
    "points": 1,
-   "scored": true,
-   "type": "Item"
-  },
-  {
-   "id": "C1.2",
-   "category": "Reputation",
-   "category_num": 1,
-   "item": "Rating figures consistent across sources",
-   "fields": "Rating figures on the website, Google, Meta and Yelp (not BBB, Spec v2.19 s.6.1)",
-   "sources": "Website; Google (Places API); Yelp (Yelp Places API); Meta (Muse place lookup)",
-   "pass_criteria": "At least two rating figures readable (the website's own figure and an independent platform, or two independent platforms) and not in conflict. A figure with 0 reviews does not count. Fewer than two readable figures is Not accessible, not Pass (Spec v2.14 s.6.1).",
-   "evidence": "Figures by source, with URLs and date; conflict preserved as Conflict if found",
-   "pass_with_warning": "Figures differ across platforms but each is readable with platform, count, and date — warning: ratings differ by platform, as expected, not averaged",
-   "points": 0,
    "scored": true,
    "type": "Item"
   },
@@ -652,6 +638,17 @@
    "fields": "The firm's Facebook pages (the Meta place's page and every Facebook page the website links to) and the Meta place's phone",
    "sources": "Meta place lookup (Muse), the firm list's Facebook page link, the website pages read",
    "observed_only_if": "Observed if the website links to the firm's Facebook page and the Meta place's phone is one of the website's phone numbers. Recommendation when the Meta place's phone differs, when a Facebook page was found that the website does not link to, or when no Facebook page was found. Pages linked from the website are listed, not read."
+  },
+  {
+   "type": "Ranking Suggestion",
+   "if_not_observed": "Show Recommendation with the fix (make the website's rating match the listings, or link to them); Not checked with fewer than two readable rating figures; not scored and never changes the grade",
+   "advice_source": "Specification v2.29 section 9 (C1.2 until v2.28); Final card Section 6",
+   "id": "rating_consistency",
+   "code": "S18",
+   "lever": "Ratings agree across sources",
+   "fields": "Rating figures on the website and on Google, Yelp and the Meta place",
+   "sources": "Website pages read, Google Places API, Yelp Places API, Meta place lookup",
+   "observed_only_if": "Observed when at least two rating figures are readable and the website's figure does not contradict a platform (ratings that differ only between platforms are expected). Recommendation when the website quotes a rating a platform contradicts, or one platform is quoted two ways."
   }
  ]
 }

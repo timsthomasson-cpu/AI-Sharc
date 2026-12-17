@@ -1,4 +1,8 @@
-"""AI Sharc rules engine — Spec v2.25 (100-point model, points allocation v5).
+"""AI Sharc rules engine — Spec v2.29 (100-point model, points allocation v5).
+
+v2.29 (Tim 2026-12-17): C1.2 rating consistency (0 points since v2.25) moves
+to Ranking Suggestion S18; new audits are stamped '2.29' with 57 rows
+(0/7/31/19). Points and bands unchanged.
 
 v2.25 (decided by Tim 2026-12-15): 32 Items (C2.5 to C2.8, C5.3 and C7.5
 added, scored from the place record and the firm list), points allocation
@@ -71,7 +75,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.25"
+SPEC_VERSION = "2.29"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -108,8 +112,8 @@ AREA_CAPPED_GRADE = "C"
 # Audit Data row counts (Spec s.13).
 ROWS_TOTAL = 57
 CATEGORY_ROWS = 7
-ITEM_ROWS = 32
-SUGGESTION_ROWS = 18
+ITEM_ROWS = 31
+SUGGESTION_ROWS = 19
 
 
 def grade_from_points(total: int) -> str:
@@ -173,9 +177,11 @@ CATEGORY_ORDER = (
 )
 
 # Points allocation v5 (Spec v2.25 s.6, decided by Tim 2026-12-15): 32 Items,
-# 100 points. C1.2, G6.2, C6.1 and G1 carry 0 points (checked, shown as advice).
+# 100 points. G6.2, C6.1 and G1 carry 0 points (checked, shown as advice). From
+# v2.29 (Tim 2026-12-17) C1.2 rating consistency is Ranking Suggestion S18, so
+# 31 Items, still 100 points (it carried 0).
 ITEM_POINTS: Dict[str, int] = {
-    "C1.1": 1, "C1.2": 0, "C1.4": 8,
+    "C1.1": 1, "C1.4": 8,
     "C2.1": 16, "C2.2": 2, "C2.3": 2, "C2.4": 1,
     "C2.5": 2, "C2.6": 8, "C2.7": 5, "C2.8": 6,
     "C3.1": 3, "G6.1": 1, "G6.2": 0, "G6.3": 2, "C3.3": 2,
@@ -203,7 +209,6 @@ FIRM_LOCATION_MILES = 10
 # order of Audit Data). The row's Item text is "<code> <label>".
 ITEM_CATALOG: Dict[str, tuple] = {
     "C1.1": ("Reputation", "Rating and review count readable"),
-    "C1.2": ("Reputation", "Rating figures consistent across sources"),
     "C1.4": ("Reputation", "Review volume"),
     "C2.1": ("Area Coverage", "Service-area page naming town and ZIP"),
     "C2.2": ("Area Coverage", "Install and repair listed separately on that page"),
@@ -236,6 +241,10 @@ ITEM_CATALOG: Dict[str, tuple] = {
     "C7.5": ("Machine Readability", "Readable website"),
 }
 ITEM_ORDER = tuple(ITEM_CATALOG)
+# Items whose rule lives on as a Ranking Suggestion (Spec v2.29: C1.2 -> S18).
+RETIRED_ITEM_CATALOG: Dict[str, tuple] = {
+    "C1.2": ("Reputation", "Rating figures consistent across sources"),
+}
 
 # Spec s.5 "How it is scored": for a firm flagged No readable website these
 # Items can only be checked on the firm's own site, so they fail and earn 0
@@ -248,7 +257,7 @@ WEBSITE_ONLY_ITEMS = frozenset({
 })
 # Items the listings can answer (scored from the listings as usual).
 LISTING_ITEMS = frozenset({
-    "C1.1", "C1.2", "C1.4", "G6.1", "G6.2", "G6.3",
+    "C1.1", "C1.4", "G6.1", "G6.2", "G6.3",
     "C5.1", "C5.2", "C5.3", "C6.1", "G1", "C2.8",
 })
 
@@ -278,7 +287,7 @@ def _redacted(platform: str, v: Optional[Dict[str, Any]] = None) -> bool:
 def _not_stored(platform: str) -> str:
     return YELP_NOT_STORED if platform == "yelp" else GOOGLE_NOT_STORED
 
-# The seventeen Section 6 Ranking Suggestions (Spec s.9): id -> code.
+# The eighteen Section 6 Ranking Suggestions (Spec s.9): id -> code.
 SUGGESTION_CODES: Dict[str, str] = {
     "booking_route": "S1",
     "availability": "S2",
@@ -297,6 +306,7 @@ SUGGESTION_CODES: Dict[str, str] = {
     "area_structured_data": "S15",
     "listing_service_area": "S16",
     "facebook_pages": "S17",
+    "rating_consistency": "S18",
 }
 SUGGESTION_IDS = tuple(SUGGESTION_CODES)
 LEVER_IDS = SUGGESTION_IDS  # v1.22 alias
@@ -319,6 +329,7 @@ SUGGESTION_LABELS: Dict[str, str] = {
     "area_structured_data": "Service area in structured data and llms.txt",
     "listing_service_area": "Listings show the same service area",
     "facebook_pages": "Facebook pages",
+    "rating_consistency": "Ratings agree across sources",
 }
 
 # The Section 4 Ranking Suggestion (Spec s.6.3): C3.2 only from v2.14.
@@ -581,8 +592,8 @@ def _item(item_id: str, result: str, evidence: str, defs: Definitions,
           human_review: bool = False, review_reason: str = "") -> Row:
     if result == NOT_ACCESSIBLE and not_accessible_recorded_as_missing():
         result, evidence = MISSING, NOT_READ_PREFIX + evidence
-    category, label = ITEM_CATALOG[item_id]
-    available = ITEM_POINTS[item_id]
+    category, label = ITEM_CATALOG.get(item_id) or RETIRED_ITEM_CATALOG[item_id]
+    available = ITEM_POINTS.get(item_id, 0)
     earned = available if result in PASSED_ITEM_RESULTS else 0
     return Row(0, "Item", label, result, evidence, defs.why("item", item_id),
                human_review=human_review, review_reason=review_reason,
@@ -847,7 +858,7 @@ def check_c11_rating_readable(ev: Dict[str, Any], defs: Definitions) -> Row:
 
 
 def check_c12_rating_figures(ev: Dict[str, Any], defs: Definitions) -> Row:
-    """C1.2 rating figures consistent across sources — 7 points (Spec
+    """C1.2 rating figures consistent across sources — S18 from v2.29 (Spec
     s.6.1). Needs at least two readable figures (website + one platform,
     or two platforms); a figure with 0 reviews does not count. Fewer than
     two: Not accessible. Website figure contradicting a platform: Missing.
@@ -1460,7 +1471,6 @@ def check_c75_readable_website(ev: Dict[str, Any], defs: Definitions) -> Row:
 
 ITEM_CHECKS = {
     "C1.1": check_c11_rating_readable,
-    "C1.2": check_c12_rating_figures,
     "C1.4": check_c14_review_volume,
     "C2.1": check_c21_area_page,
     "C2.2": check_c22_install_repair,
@@ -1802,7 +1812,7 @@ def check_suggestion_listing_service_area(ev: Dict[str, Any], defs: Definitions)
 
 # Section 6 suggestions that are decided from listings, so a firm with no
 # readable website still gets them (Spec v2.21 s.9: S17).
-LISTING_SUGGESTION_IDS = ("facebook_pages",)
+LISTING_SUGGESTION_IDS = ("facebook_pages", "rating_consistency")
 
 FB_PHONE_FIX = ("Your Facebook page%s shows %s; your website shows %s. Use the "
                 "same number on both.")
@@ -1924,6 +1934,27 @@ def check_suggestion_facebook_pages(ev: Dict[str, Any], defs: Definitions) -> Ro
     return _suggestion("facebook_pages", OBSERVED, pages_text + note, defs)
 
 
+def check_suggestion_rating_consistency(ev: Dict[str, Any], defs: Definitions) -> Row:
+    """S18 Ratings agree across sources (Spec v2.29 s.9; C1.2 until v2.28,
+    0 points since v2.25; Tim 2026-12-17). The C1.2 rule, as advice: with
+    fewer than two readable figures it is Not checked (no gap); a website
+    figure that contradicts a platform, or one platform quoted two ways, is a
+    Recommendation; figures that agree, or differ only between platforms, are
+    Observed."""
+    row = check_c12_rating_figures(ev, defs)
+    text = row.evidence
+    if text.startswith(NOT_READ_PREFIX):
+        text = text[len(NOT_READ_PREFIX):]
+    if row.result == NOT_ACCESSIBLE or row.evidence.startswith(NOT_READ_PREFIX):
+        return _suggestion("rating_consistency", NOT_CHECKED,
+                           "Not checked: %s" % text, defs)
+    if row.result in (MISSING, CONFLICT):
+        return _suggestion("rating_consistency", RECOMMENDATION,
+                           "%s Make the rating your website quotes match your listings, "
+                           "or link to them instead of quoting a figure." % text, defs)
+    return _suggestion("rating_consistency", OBSERVED, text, defs)
+
+
 SUGGESTION_CHECKS = {
     "booking_route": check_suggestion_booking_route,
     "availability": check_suggestion_availability,
@@ -1942,6 +1973,7 @@ SUGGESTION_CHECKS = {
     "area_structured_data": check_suggestion_area_structured_data,
     "listing_service_area": check_suggestion_listing_service_area,
     "facebook_pages": check_suggestion_facebook_pages,
+    "rating_consistency": check_suggestion_rating_consistency,
 }
 assert tuple(SUGGESTION_CHECKS) == SUGGESTION_IDS
 
@@ -2142,7 +2174,7 @@ def classify_read_gap(row: Row, nrw_reason: Optional[str] = None) -> None:
             reason = "YELP-BLOCKED"
         else:
             reason = "YELP-NOT-READ"
-    elif row.item_id in ("C1.1", "C1.2", "C1.4"):
+    elif row.item_id in ("C1.1", "C1.4"):
         if "no listing exists on any platform" in t:
             side, reason = GAP_FIRM, "NO-LISTING"
         else:
@@ -2375,7 +2407,7 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
     cat_rows, seq = _category_rows(item_rows, result, seq)
     rows.extend(cat_rows)
 
-    # --- Ranking Suggestions S1-S17, then C3.2 -------------------------------
+    # --- Ranking Suggestions S1-S18, then C3.2 -------------------------------
     nrw_sugg_note = ("Not checked — No readable website (%s); the suggestion "
                      "needs the firm's own site." % reason) if nrw else ""
     for sid in SUGGESTION_IDS:

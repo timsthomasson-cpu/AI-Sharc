@@ -143,7 +143,8 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     assert it["G6.2"].result == "Pass", it["G6.2"].evidence  # Meta matches
     assert it["G6.3"].result == "Missing"                    # searched, absent
     assert it["C1.1"].result == "Pass with warning"          # Meta only, Google Not accessible
-    assert it["C1.2"].result == "Not accessible"             # one figure only
+    s18 = next(r for r in result.rows if r.lever_id == "rating_consistency")
+    assert s18.result == "Not checked"                       # one figure only (S18, v2.29)
     assert it["C1.4"].result == "Pass"                       # 150 on Meta, name + phone match
     s = _sugg(result)
     assert s["epa_608"].result == "Observed"
@@ -161,9 +162,9 @@ def test_build_evidence_end_to_end(monkeypatch, tmp_path):
     audit_file = run_audit.find_output_file(str(out_dir), "audit-data")
     data = json.load(open(audit_file))
     run = data["run"]
-    assert run["spec_version"] == "2.25"
-    assert run["harness"].startswith("run_audit.py (Spec v2.25)")   # label follows the stamp
-    assert run["run_id"].endswith("-v225")
+    assert run["spec_version"] == "2.29"
+    assert run["harness"].startswith("run_audit.py (Spec v2.29)")   # label follows the stamp
+    assert run["run_id"].endswith("-v229")
     assert run["no_readable_website"] is False and run["access_reason"] is None
     assert run["identity_not_confirmed"] is False
     assert run["service_type"] == "residential"
@@ -197,7 +198,8 @@ def test_no_website_firm_scored_from_listings(monkeypatch, tmp_path):
     assert it["C2.1"].result == "Not accessible" and it["C7.1"].points == 0
     assert it["G6.2"].result == "Pass" and it["G6.3"].result == "Pass"
     assert it["G1"].result == "Pass"            # Meta and Yelp names agree
-    assert it["C1.2"].result == "Pass with warning"  # 4.7 vs 4.5 across platforms
+    s18 = next(r for r in result.rows if r.lever_id == "rating_consistency")
+    assert s18.result == "Observed"  # 4.7 vs 4.5 across platforms (S18 works without a website)
     out_dir = tmp_path / "runs" / firm["firm_id"]
     run_audit.write_firm_outputs(str(out_dir), firm, {}, result, source_map, notes, DEFS,
                                  pages, listing, gy, str(tmp_path / "runs"),

@@ -66,7 +66,7 @@ EVIDENCE_BACKED_SUGGESTIONS = {
 }
 
 
-AIRTRON_EXPECTED = {"grade": "C", "points": 37, "high": 21, "passed": 11}  # Spec v2.25 points v5
+AIRTRON_EXPECTED = {"grade": "C", "points": 37, "high": 20, "passed": 11}  # Spec v2.29 (C1.2 is S18)
 
 
 def airtron_evidence() -> dict:
@@ -175,8 +175,7 @@ def main() -> None:
     # independent figure to compare -> Not accessible, not a derived Pass)
     # and on C2.3 (no brand/dealer status found in the sources checked ->
     # Missing, not a derived Pass). Both are documented method differences.
-    print("  C1.2 engine=%s (sample Pass by derivation; no independent figure"
-          " to compare -> Not accessible)" % by_item["C1.2"].result)
+    # C1.2 is Ranking Suggestion S18 from v2.29 (no Item row).
     print("  C2.3 engine=%s (Field Mapping pass criteria: 'Brands and system"
           " types actually served listed'. Workbook: system types listed,"
           " but 'No specific brand / dealer status found' -> brands not"
@@ -195,7 +194,7 @@ def main() -> None:
     print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
     print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
     print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
-    assert result.spec_version == "2.25"
+    assert result.spec_version == "2.29"
     assert len(result.rows) == 57
     assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
     assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points

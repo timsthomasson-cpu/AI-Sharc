@@ -250,7 +250,8 @@ def test_build_evidence_scores_google_items_and_stores_no_google_content(monkeyp
     it = _items(result)
     assert it["G6.1"].result == "Pass", it["G6.1"].evidence
     assert it["C1.1"].result == "Pass", it["C1.1"].evidence           # Meta and Google
-    assert it["C1.2"].result == "Pass with warning", it["C1.2"].evidence  # 4.7 vs Google's figure
+    s18 = next(r for r in result.rows if r.lever_id == "rating_consistency")
+    assert s18.code == "S18" and s18.result == "Observed", s18.evidence  # 4.7 vs Google's figure
     assert it["C1.4"].result == "Pass"
     assert it["C6.1"].result == "Pass", it["C6.1"].evidence
     assert it["G1"].result == "Pass", it["G1"].evidence
