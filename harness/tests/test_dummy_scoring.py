@@ -22,14 +22,14 @@ from aisharc_harness.rules.engine import score_audit, load_audit_definitions  # 
 
 defs = load_audit_definitions()
 
-EXPECTED = {"grade": "B", "points": 53, "high": 12, "passed": 20,
+EXPECTED = {"grade": "B", "points": 53, "high": 11, "passed": 20,
             "category_scores": {"Reputation": 9, "Area Coverage": 21,
                                 "Credentials and Trust": 6,
                                 "Pricing and Warranty": 3,
                                 "Hours and Active Status": 3,
                                 "Identity and Contact": 8,
                                 "Machine Readability": 3},
-            "failed": ["C1.2", "C2.5", "C2.6", "C2.7", "C2.8", "G6.3", "C4.2", "C4.5", "C5.3",
+            "failed": ["C2.5", "C2.6", "C2.7", "C2.8", "G6.3", "C4.2", "C4.5", "C5.3",
                        "C7.2", "C7.3", "C7.4"]}
 
 _google = {"rating": 4.6, "count": 1234, "accessible": True, "identity_match": True}
@@ -95,7 +95,7 @@ def run():
 
 def test_dummy_v214():
     r1, r2 = run()
-    assert r1.spec_version == "2.25"
+    assert r1.spec_version == "2.29"
     assert json.dumps(r1.as_dict(), sort_keys=True) == json.dumps(r2.as_dict(), sort_keys=True)
     assert r1.grade == EXPECTED["grade"] and r1.total_points == EXPECTED["points"], (r1.grade, r1.total_points)
     assert r1.high_issues == EXPECTED["high"] and r1.passed_items == EXPECTED["passed"]
@@ -103,7 +103,7 @@ def test_dummy_v214():
     failed = [x.item_id for x in r1.rows if x.row_type == "Item" and x.result in ("Missing", "Conflict", "Not accessible")]
     assert failed == EXPECTED["failed"], failed
     assert len(r1.rows) == 57
-    assert sum(1 for x in r1.rows if x.row_type == "Ranking Suggestion") == 18
+    assert sum(1 for x in r1.rows if x.row_type == "Ranking Suggestion") == 19
     assert {x.item_id: x.result for x in r1.section_4_suggestions} == {"C3.2": "Not checked"}
     assert not r1.flags
 

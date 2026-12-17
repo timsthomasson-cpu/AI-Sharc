@@ -103,6 +103,8 @@ def all_pass_evidence() -> dict:
             "C7.5": {"readable": True},
         },
         "levers": {
+            "rating_consistency": {"website_rating": {"rating": 4.6, "count": 1234},
+                                   "rating_platforms": platforms},
             "booking_route": {"accessible": True, "route": "form",
                               "next_step": "call within 1 hour",
                               "written_quote": "quote in writing before work"},
@@ -239,7 +241,7 @@ def suggestions(r):
 
 class TestAllocation(unittest.TestCase):
     def test_allocation_v5(self):
-        self.assertEqual(len(ITEM_POINTS), 32)
+        self.assertEqual(len(ITEM_POINTS), 31)
         self.assertEqual(sum(ITEM_POINTS.values()), 100)
         self.assertEqual(list(ITEM_CATALOG), list(ITEM_ORDER))
         self.assertEqual(CATEGORY_POINTS, {
@@ -249,7 +251,7 @@ class TestAllocation(unittest.TestCase):
         for cat, pts in CATEGORY_POINTS.items():
             got = sum(ITEM_POINTS[i] for i, (c, _l) in ITEM_CATALOG.items() if c == cat)
             self.assertEqual(got, pts, cat)
-        expected = {"C1.1": 1, "C1.2": 0, "C1.4": 8, "C2.1": 16, "C2.2": 2, "C2.3": 2,
+        expected = {"C1.1": 1, "C1.4": 8, "C2.1": 16, "C2.2": 2, "C2.3": 2,
                     "C2.4": 1, "C2.5": 2, "C2.6": 8, "C2.7": 5, "C2.8": 6, "C3.1": 3,
                     "G6.1": 1, "G6.2": 0, "G6.3": 2, "C3.3": 2, "C4.2": 7, "C4.3": 1,
                     "C4.4": 1, "C4.5": 5, "C4.6": 1, "C5.1": 2, "C5.2": 1, "C5.3": 1,
@@ -278,9 +280,9 @@ class TestAllocation(unittest.TestCase):
         r = score_with_failures(())
         self.assertEqual(r.total_points, 100)
         self.assertEqual(r.grade, "A")
-        self.assertEqual(r.passed_items, 32)
+        self.assertEqual(r.passed_items, 31)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.25")
+        self.assertEqual(r.spec_version, "2.29")
         self.assertEqual(r.flags, [])
 
 
@@ -317,15 +319,15 @@ class TestRows(unittest.TestCase):
         self.assertEqual(len(r.rows), 57)
         types = [x.row_type for x in r.rows]
         self.assertEqual(types.count("Category result"), 7)
-        self.assertEqual(types.count("Item"), 32)
-        self.assertEqual(types.count("Ranking Suggestion"), 18)
+        self.assertEqual(types.count("Item"), 31)
+        self.assertEqual(types.count("Ranking Suggestion"), 19)
         self.assertEqual(types.count("Gate"), 0)
         self.assertEqual([x.item_id for x in r.rows if x.row_type == "Item"],
                          list(ITEM_ORDER))
         self.assertEqual([x.seq for x in r.rows], list(range(1, 58)))
         sugg = [x for x in r.rows if x.row_type == "Ranking Suggestion"]
-        self.assertEqual([x.code for x in sugg[:17]],
-                         ["S%d" % n for n in range(1, 18)])
+        self.assertEqual([x.code for x in sugg[:18]],
+                         ["S%d" % n for n in range(1, 19)])
         self.assertEqual(sugg[-1].item_id, "C3.2")
         self.assertEqual(sugg[-1].label,
                          "C3.2 BBB accreditation and rating consistent with bbb.org")
@@ -374,7 +376,7 @@ class TestWebsiteAccess(unittest.TestCase):
         self.assertEqual(r.strong_listing, "no")
         for x in r.rows:
             # S17 Facebook pages is decided from listings, so it is kept (v2.21).
-            if x.row_type == "Ranking Suggestion" and x.lever_id != "facebook_pages":
+            if x.row_type == "Ranking Suggestion" and x.lever_id not in ("facebook_pages", "rating_consistency"):
                 self.assertEqual(x.result, "Not checked")
 
     def test_firm_side_reasons_flag(self):
@@ -578,23 +580,31 @@ class TestReputation(unittest.TestCase):
         self.assertEqual(row.result, "Pass with warning")
         self.assertEqual(row.points, 1)
 
-    def test_c12_needs_two_figures(self):
-        row = self._c1("C1.2", {"website_rating": None, "rating_platforms": {
+    def test_s18_rating_consistency_needs_two_figures(self):
+        # Spec v2.29: C1.2 is Ranking Suggestion S18.
+        def s18(ev_lever):
+            ev = all_pass_evidence()
+            ev["levers"]["rating_consistency"] = ev_lever
+            return next(r for r in score(ev).rows if r.lever_id == "rating_consistency")
+        row = s18({"website_rating": None, "rating_platforms": {
             "meta": {"accessible": True, "rating": 4.8, "count": 50}}})
-        self.assertEqual(row.result, "Not accessible")
+        self.assertEqual((row.code, row.result), ("S18", "Not checked"))
+        self.assertIsNone(row.gap_side)
         # A 0-review figure does not count as the second figure.
-        row = self._c1("C1.2", {"website_rating": None, "rating_platforms": {
+        row = s18({"website_rating": None, "rating_platforms": {
             "meta": {"accessible": True, "rating": 4.8, "count": 50},
             "yelp": {"accessible": True, "rating": 0.0, "count": 0}}})
-        self.assertEqual(row.result, "Not accessible")
-        row = self._c1("C1.2", {"website_rating": {"rating": 4.8, "count": None},
-                                "rating_platforms": {
-                                    "meta": {"accessible": True, "rating": 4.8, "count": 50}}})
-        self.assertEqual(row.result, "Pass")
-        row = self._c1("C1.2", {"website_rating": None, "rating_platforms": {
+        self.assertEqual(row.result, "Not checked")
+        row = s18({"website_rating": {"rating": 4.8, "count": None},
+                   "rating_platforms": {"meta": {"accessible": True, "rating": 4.8, "count": 50}}})
+        self.assertEqual(row.result, "Observed")
+        row = s18({"website_rating": None, "rating_platforms": {
             "meta": {"accessible": True, "rating": 4.8, "count": 50},
             "yelp": {"accessible": True, "rating": 4.2, "count": 9}}})
-        self.assertEqual(row.result, "Pass with warning")
+        self.assertEqual(row.result, "Observed")
+        row = s18({"website_rating": {"rating": 4.9, "count": None}, "rating_platforms": {
+            "meta": {"accessible": True, "rating": 4.5, "count": 50}}})
+        self.assertEqual(row.result, "Recommendation")
 
     def test_c14_review_volume(self):
         ok = self._c1("C1.4", {"review_platforms": {
