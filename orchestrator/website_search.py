@@ -82,7 +82,7 @@ def candidates(results, seen):
     return out, dirs
 
 
-def judge(firm, page):
+def judge(firm, page, lead_phones=frozenset()):
     """page: {"url", "final_url", "html", "text", "readable", "parked", "site_name", "phones"}.
     Returns (accepted, method, why)."""
     if not page.get("readable"):
@@ -91,7 +91,9 @@ def judge(firm, page):
         return False, None, "parked or placeholder"
     if D.is_directory_url(page.get("final_url")):
         return False, None, "redirects to a directory page"
-    own = {norm_phone(p) for p in firm["phones"]} - {None}
+    # A phone also held by a firm with a different name is a lead or call-centre number (s.13): it does not
+    # show that a page is this firm's website (19 Dec run: a carpet-cleaning lead page showed AC Repair TX's number).
+    own = ({norm_phone(p) for p in firm["phones"]} - {None}) - set(lead_phones)
     seen = {norm_phone(p) for p in page.get("phones") or []} - {None}
     if own & seen:
         return True, "phone", "shows %s" % phone_text(sorted(own & seen)[0])
@@ -144,7 +146,7 @@ def read_page(url, firm_name):
     return page
 
 
-def search_firm(firm, search=S.search_top, read=read_page, pause=1.0):
+def search_firm(firm, search=S.search_top, read=read_page, pause=1.0, lead_phones=frozenset()):
     """Run the searches for one firm. Returns a result dict (no database access)."""
     seen, tried, dirs, done = set(), [], [], []
     for q in queries_for(firm):
@@ -166,7 +168,7 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0):
                 page = read(url, firm["name"])
             except Exception as exc:  # noqa: BLE001 — one bad page never stops the run
                 page = {"url": url, "final_url": url, "readable": False, "error": str(exc)[:200]}
-            ok, method, why = judge(firm, page)
+            ok, method, why = judge(firm, page, lead_phones)
             tried.append({"url": url, "final_url": page.get("final_url"), "accepted": ok, "why": why})
             if ok:
                 return {"outcome": "website found", "website": page.get("final_url") or url, "method": method,
@@ -279,7 +281,9 @@ def main():
                 print("%s: skipped (%s)" % (f["firm_id"], why_search))
                 continue
             count["searched"] += 1
-            res = search_firm(f)
+            holders = phone_holders(cur, f["firm_id"], f["phones"])
+            leads = {p for p, names in holders.items() if any(n != norm_text(f["name"]) for n in names)}
+            res = search_firm(f, lead_phones=leads)
             site = res["website"]
             note = None
             if site:
@@ -314,8 +318,7 @@ def main():
             rule = None
             if res["outcome"] in ("no own website found", "held by another firm"):
                 keeps_site = bool(f["website"]) and not D.is_directory_url(f["website"])
-                rule = is_directory_record(f, keeps_site, bool(f["google_place_id"]),
-                                           phone_holders(cur, f["firm_id"], f["phones"]), f["has_facebook"])
+                rule = is_directory_record(f, keeps_site, bool(f["google_place_id"]), holders, f["has_facebook"])
             print("%s: %s%s%s | %d searches, %d pages read, %d directory pages"
                   % (f["firm_id"], res["outcome"], (" " + res["website"]) if res["website"] else "",
                      (" -> DIRECTORY LISTING (%s)" % rule) if rule else "",

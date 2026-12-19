@@ -160,3 +160,10 @@ def test_a_page_that_raises_is_not_readable():
         raise RuntimeError("reader failed")
     res = W.search_firm(FIRM, search=lambda q: [{"url": "https://a-firm.com/"}], read=boom, pause=0)
     assert res["outcome"] == "no own website found" and res["tried"][0]["why"] == "not readable"
+
+
+def test_a_shared_lead_number_does_not_prove_a_website():
+    firm = {"name": "AC Repair TX", "phones": ["8323044489"], "town": "Houston"}
+    p = page(final_url="https://carpetcleaning-seabrooktx.com/", phones=["(832) 304-4489"])
+    assert W.judge(firm, p)[0]
+    assert not W.judge(firm, p, lead_phones={"8323044489"})[0]
