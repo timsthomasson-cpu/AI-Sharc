@@ -139,3 +139,24 @@ def test_needs_search():
     assert W.needs_search(dict(base, website="https://a.com", access_reason="PARKED"))[0]
     assert not W.needs_search(dict(base, website="https://a.com", access_reason="CERT-INVALID"))[0]
     assert not W.needs_search(dict(base, website="https://a.com"))[0]
+
+
+def test_read_page_with_the_website_reader(monkeypatch):
+    from aisharc_harness.evidence import fetchers as F
+    from aisharc_harness.rules.engine import Evidence
+    html = ("<html><head><title>ThermoTex A/C and Heating</title></head><body><h1>ThermoTex A/C and Heating</h1>"
+            "<p>Call (713) 249-6132. Serving Houston TX 77002 with AC repair and installation. " + "x " * 400 +
+            "</p></body></html>")
+    ev = Evidence("website-html", "https://thermotexacandheat.com/", "2026-12-19", exact=html, accessible=True)
+    monkeypatch.setattr(F, "fetch_website", lambda url: {"initial_html": ev, "rendered": None,
+                                                          "text": F.html_to_text(html)})
+    page = W.read_page("https://thermotexacandheat.com/", "ThermoTex A/C and Heating")
+    assert page["readable"] and not page["parked"]
+    assert W.judge(FIRM, page)[:2] == (True, "phone")
+
+
+def test_a_page_that_raises_is_not_readable():
+    def boom(url, name):
+        raise RuntimeError("reader failed")
+    res = W.search_firm(FIRM, search=lambda q: [{"url": "https://a-firm.com/"}], read=boom, pause=0)
+    assert res["outcome"] == "no own website found" and res["tried"][0]["why"] == "not readable"
