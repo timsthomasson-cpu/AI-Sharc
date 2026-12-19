@@ -41,6 +41,8 @@ from aisharc_harness.rules.engine import norm_phone, norm_text  # noqa: E402
 REPLACEABLE = ("PARKED", "WRONG-CONTENT", "DEAD", "SUSPENDED")
 HOUSTON_ZIP = re.compile(r"\b77[0-5]\d\d\b")
 MAX_DOMAINS = 5
+# Phones written with spaces around the separators, e.g. "(713) 249 - 6132" (ThermoTex, 19 Dec run).
+LOOSE_PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.-]*)?\(?\d{3}\)?\s*[-.\s]?\s*\d{3}\s*[-.\s]\s*\d{4}(?!\d)")
 DIRECTORY_STATUS = "directory listing"
 TODAY = date.today().isoformat()
 
@@ -125,7 +127,7 @@ def read_page(url, firm_name):
     page = {"url": url, "final_url": final, "html": html, "text": text, "readable": readable}
     if not readable:
         return page
-    phones = list(RA.find_phones(text)) + list(RA.tel_link_phones(html))
+    phones = list(RA.find_phones(text)) + list(RA.tel_link_phones(html)) + LOOSE_PHONE.findall(text)
     try:
         ld = F.parse_json_ld(html) or {}
         tel = (ld.get("node") or {}).get("telephone")
@@ -237,9 +239,11 @@ def needs_search(f):
 def phone_holders(cur, firm_id, phones):
     holders = {}
     for p in phones:
+        # unique_primary_phone can hold two numbers ('832-304-4489 / 832-304-4458'), so match on contained digits.
         cur.execute("""select distinct f.name from firms f left join firm_phones fp on fp.firm_id = f.firm_id
-                       where f.firm_id <> %s and (public.phone_digits(f.unique_primary_phone) = %s or fp.phone = %s)""",
-                    (firm_id, p, p))
+                       where f.firm_id <> %s and (regexp_replace(coalesce(f.unique_primary_phone, ''), '\\D', '', 'g') like %s
+                                                  or fp.phone = %s)""",
+                    (firm_id, "%" + p + "%", p))
         holders[p] = {norm_text(r[0]) for r in cur.fetchall()}
     return holders
 
