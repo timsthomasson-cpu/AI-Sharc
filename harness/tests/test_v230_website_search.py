@@ -1,0 +1,139 @@
+"""Spec v2.30: website search with Brave (change 1), directory and shared hosts (change 2), and
+directory listings taken off the firm list (change 3). Cases from Tim's check of 70 Houston firms,
+19 Dec 2026."""
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "orchestrator"))
+
+import website_search as W  # noqa: E402
+from aisharc_harness.rules import directories as D  # noqa: E402
+
+
+# --- change 2: directory hosts ------------------------------------------------------------------
+
+def test_tims_directories_are_not_websites():
+    for url in ("https://hvacservice.io/tx/houston/alex-carry-heating-and-cooling-system",
+                "https://www.bizapedia.com/tx/drews-a-c-and-heating-llc.html",
+                "https://centralacsystemguide.com/installation-professionals/alina-llc/",
+                "https://progressive-heating-air.ductwood.com/",
+                "https://www.chamberofcommerce.com/business-directory/texas/houston/hvac-contractor/1-rj",
+                "https://www.networx.com/c.rj-ac-heating-llc",
+                "https://www.bing.com/maps/search?q=x", "https://system-solution.my.canva.site/x",
+                "http://www.besthvacrepairservicesnearme.net/hvac-houston-texas"):
+        assert D.is_directory_url(url), url
+
+
+def test_own_websites_are_not_directories():
+    for url in ("https://thermotexacandheat.com/", "https://www.commercialhvacofhouston.com/",
+                "https://apexachouston.com/", "https://hvacserviceshoustontx.com/"):
+        assert not D.is_directory_url(url), url
+
+
+# --- change 3: generic names ----------------------------------------------------------------------
+
+def test_generic_names_from_tims_sheet():
+    for name in ("AC Repair TX", "Air Conditioning Repair / AC Repair TX", "Air Duct Repair Services",
+                 "Air Conditioning and Heating Installations (directory listing)", "Houston AirConditioning",
+                 "Houston HVAC Repair Company", "Houston City HVAC Services"):
+        assert D.is_generic_name(name, "Houston"), name
+
+
+def test_real_firm_names_are_not_generic():
+    for name in ("Active AC Repair Houston", "Commercial AC Repair Houston", "ThermoTex A/C and Heating",
+                 "Zenith HVAC Repair Houston", "Precision AC Repair", "Ice House Air Conditioning",
+                 "HVAC Master Houston", "Comfort Star"):
+        assert not D.is_generic_name(name, "Houston"), name
+
+
+def test_generic_name_with_website_or_google_stays_a_firm():
+    firm = {"name": "HVAC Services Houston, TX", "phones": ["2815490799"], "town": "Houston"}
+    assert W.is_directory_record(firm, True, False, {}) is None
+    assert W.is_directory_record(firm, False, True, {}) is None
+    assert W.is_directory_record(firm, False, False, {}) == "generic name"
+
+
+def test_shared_lead_number():
+    firm = {"name": "Progressive Heating & Air", "phones": ["8323044458"], "town": "Houston"}
+    holders = {"8323044458": {"ac repair tx", "air conditioning heating installations directory listing"}}
+    assert W.is_directory_record(firm, False, False, holders) == "shared lead number"
+    assert W.is_directory_record(firm, False, False, {"8323044458": set()}) is None
+
+
+# --- change 1: searches and acceptance ----------------------------------------------------------
+
+def test_queries():
+    q = W.queries_for({"name": "Air City AC & Heating LLC", "phones": ["7138047005"], "town": "Houston"})
+    assert q == ['"Air City AC & Heating LLC" Houston TX', '"(713) 804-7005"',
+                 '"Air City AC & Heating LLC" Houston TX website']
+    q = W.queries_for({"name": "X Air", "phones": ["2816648961", "2818336740"], "town": "Houston"})
+    assert q[2] == '"(281) 833-6740"'
+    assert len(W.queries_for({"name": "R.A.M.S. Hvac", "phones": [], "town": "Houston"})) == 2
+
+
+FIRM = {"name": "ThermoTex A/C and Heating", "phones": ["7132496132"], "town": "Houston"}
+
+
+def page(**kw):
+    p = {"url": "https://firm-example.com/", "final_url": "https://firm-example.com/", "readable": True, "parked": False,
+         "text": "", "site_name": None, "phones": []}
+    p.update(kw)
+    return p
+
+
+def test_phone_match_accepted():
+    ok, method, _ = W.judge(FIRM, page(phones=["(713) 249 - 6132", "713-249-6132"]))
+    assert ok and method == "phone"
+
+
+def test_name_and_area_accepted_only_with_both():
+    firm = {"name": "R.A.M.S. HVAC", "phones": [], "town": "Houston"}
+    assert W.judge(firm, page(site_name="R.A.M.S. Hvac", text="Serving Houston, TX 77037"))[0]
+    assert not W.judge(firm, page(site_name="R.A.M.S. Hvac", text="Serving Joshua, TX 76058"))[0]
+    # Tim's NextGen check: a look-alike name with another phone is not the firm.
+    nextgen = {"name": "NextGen Air Condition Repair Houston", "phones": ["2814730477"], "town": "Houston"}
+    assert not W.judge(nextgen, page(site_name="NexGen Air", phones=["(817) 893-6010"], text="Joshua TX"))[0]
+
+
+def test_parked_unreadable_or_directory_rejected():
+    assert not W.judge(FIRM, page(readable=False))[0]
+    assert not W.judge(FIRM, page(parked=True, phones=["7132496132"]))[0]
+    assert not W.judge(FIRM, page(final_url="https://hvacservice.io/tx/houston/x", phones=["7132496132"]))[0]
+
+
+def test_search_firm_stops_at_first_accepted_and_lists_directories():
+    calls = []
+
+    def search(q):
+        calls.append(q)
+        return [{"url": "https://hvacservice.io/tx/houston/thermotex", "title": "ThermoTex A/C and Heating",
+                 "excerpt": "(713) 249-6132"},
+                {"url": "https://www.facebook.com/thermotex", "title": "ThermoTex", "excerpt": ""},
+                {"url": "https://thermotexacandheat.com/about", "title": "ThermoTex", "excerpt": ""}]
+
+    def read(url, name):
+        assert url == "https://thermotexacandheat.com/"
+        return page(url=url, final_url=url, phones=["(713) 249-6132"])
+
+    res = W.search_firm(FIRM, search=search, read=read, pause=0)
+    assert res["outcome"] == "website found" and res["website"] == "https://thermotexacandheat.com/"
+    assert res["method"] == "phone" and len(calls) == 1
+    assert res["directory_listings"][0]["url"].startswith("https://hvacservice.io/")
+
+
+def test_search_firm_no_website():
+    res = W.search_firm({"name": "Zenith HVAC Repair Houston", "phones": ["7134296593"], "town": "Houston"},
+                        search=lambda q: [], read=lambda u, n: page(), pause=0)
+    assert res["outcome"] == "no own website found" and len(res["queries"]) == 3
+
+
+def test_needs_search():
+    base = {"status": None, "website": None, "access_reason": None}
+    assert W.needs_search(dict(base))[0]
+    assert not W.needs_search(dict(base, status="permanently closed"))[0]
+    assert W.needs_search(dict(base, website="https://hvacservice.io/tx/x"))[0]
+    assert W.needs_search(dict(base, website="https://a.com", access_reason="PARKED"))[0]
+    assert not W.needs_search(dict(base, website="https://a.com", access_reason="CERT-INVALID"))[0]
+    assert not W.needs_search(dict(base, website="https://a.com"))[0]

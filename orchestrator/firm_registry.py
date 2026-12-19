@@ -19,7 +19,12 @@ Usage:
 """
 import argparse
 import json
+import os
 import re
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "harness"))
+from aisharc_harness.rules.directories import is_directory_url  # noqa: E402  (Spec v2.30 change 2)
 
 QUERY_ID = re.compile(r"^(hvac|plumbing|electrical|roofing)-([a-z0-9]+)-(\d{5})-t([1-6])$")
 # Spec v2.12 §3: the three standard tasks, service-area wording (decided by Tim 2026-11-21).
@@ -71,6 +76,25 @@ def build_registry(rows, ctx):
             "facebook_page_url": fb, "firm_zip": firm_zip,
         })
     return {"firms": firms, "query": ctx}
+
+
+def attach_website_search(cur, reg):
+    """Spec v2.30 change 1: the firm's latest website search (date, searches, outcome, directory pages), for
+    the evidence note. Optional: older databases have no website_searches table."""
+    try:
+        cur.execute("""select distinct on (firm_id) firm_id, searched_at::date, outcome, website_found,
+                              jsonb_array_length(coalesce(queries, '[]')), coalesce(directory_listings, '[]')
+                       from public.website_searches where firm_id = any(%s) order by firm_id, searched_at desc""",
+                    ([f["firm_id"] for f in reg["firms"]],))
+    except Exception:  # noqa: BLE001
+        cur.connection.rollback()
+        return
+    rows = {r[0]: r for r in cur.fetchall()}
+    for f in reg["firms"]:
+        r = rows.get(f["firm_id"])
+        if r:
+            f["website_search"] = {"date": str(r[1]), "outcome": r[2], "website": r[3], "searches": r[4],
+                                   "directory_listings": [d.get("url") for d in (r[5] or []) if isinstance(d, dict)]}
 
 
 def area_terms(cur, town, zip_code):
@@ -192,11 +216,27 @@ def main():
             print("batch %d of %d: %d firms" % (k, n, len(rows)))
         # Tim, 2026-11-29: a firm with no website, phone, Google place ID or Meta place ID cannot be
         # identified, so it is not audited ("identity not confirmed"); the firm lookup tries to find it first.
+        # Spec v2.30 change 3: a directory listing is not a firm; it is not audited, graded or ranked.
+        cur.execute("select firm_id from firms where firm_id = any(%s) and firm_status = 'directory listing'",
+                    ([r[0] for r in rows],))
+        listings = {x[0] for x in cur.fetchall()}
+        for fid in sorted(listings):
+            print("directory listing, not a firm, not audited: %s" % fid)
+        rows = [r for r in rows if r[0] not in listings]
+        # Spec v2.30 change 2: a website on a directory or shared host is not the firm's own website.
+        fixed = []
+        for r in rows:
+            if r[2] and is_directory_url(r[2]):
+                print("%s: website on record %s is a directory or shared page; treated as no website" % (r[0], r[2]))
+                r = (r[0], r[1], None) + tuple(r[3:])
+            fixed.append(r)
+        rows = fixed
         keep = [r for r in rows if any((r[2], r[3], r[4])) or r[0] in _with_google_id(cur, [x[0] for x in rows])]
         for r in rows:
             if r not in keep:
                 print("identity not confirmed, not audited: %s" % r[0])
         reg = build_registry(keep, ctx)
+        attach_website_search(cur, reg)
         n_sweep = attach_meta_sweep(cur, reg)
         print("%d of %d firms have a record in the latest Meta place sweep" % (n_sweep, len(reg["firms"])))
         reg["query"]["area_terms"] = area_terms(cur, ctx["town"], ctx["zip"])
