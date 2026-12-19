@@ -174,9 +174,11 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0):
             "queries": done, "tried": tried, "directory_listings": dirs}
 
 
-def is_directory_record(firm, has_website, has_google, holders):
-    """Spec v2.30 change 3. Returns 'generic name', 'shared lead number' or None."""
-    if has_website or has_google:
+def is_directory_record(firm, has_website, has_google, holders, has_facebook=False):
+    """Spec v2.30 change 3. Returns 'generic name', 'shared lead number' or None. A firm with an own website,
+    a Google listing or a Facebook page (Meta place or page link) is a firm (Tim 2026-12-19): with no website
+    it is scored as a no-website firm (s.5)."""
+    if has_website or has_google or has_facebook:
         return None
     if D.is_generic_name(firm["name"], firm.get("town")):
         return "generic name"
@@ -193,6 +195,7 @@ def is_directory_record(firm, has_website, has_google, holders):
 def load_firms(cur, ids, like):
     base = """select f.firm_id, f.name, f.website_url, f.unique_primary_phone, coalesce(f.town, 'Houston'),
                      f.google_place_id, f.firm_status, f.notes,
+                     (f.meta_place_id is not null or f.facebook_page_url is not null),
                      (select a.access_reason from audits a where a.firm_id = f.firm_id
                        order by a.checked_at desc limit 1)
               from firms f"""
@@ -203,14 +206,14 @@ def load_firms(cur, ids, like):
                                   where r.query_id like %s) order by f.firm_id""", (like,))
     rows = cur.fetchall()
     firms = []
-    for fid, name, site, phone, town, gpid, status, notes, reason in rows:
+    for fid, name, site, phone, town, gpid, status, notes, has_fb, reason in rows:
         cur.execute("select phone from firm_phones where firm_id = %s", (fid,))
         phones = [phone] + [r[0] for r in cur.fetchall()]
         phones = list(dict.fromkeys(p for p in (norm_phone(x) for x in phones if x) if p))
         if not phones and phone:   # '832-304-4489 / 832-304-4458'
             phones = list(dict.fromkeys(p for p in (norm_phone(x) for x in re.split(r"[/,;]", phone)) if p))
         firms.append({"firm_id": fid, "name": name, "website": site, "phones": phones, "town": town,
-                      "google_place_id": gpid, "status": status, "notes": notes, "access_reason": reason})
+                      "google_place_id": gpid, "has_facebook": bool(has_fb), "status": status, "notes": notes, "access_reason": reason})
     return firms
 
 
@@ -309,7 +312,7 @@ def main():
             if res["outcome"] in ("no own website found", "held by another firm"):
                 keeps_site = bool(f["website"]) and not D.is_directory_url(f["website"])
                 rule = is_directory_record(f, keeps_site, bool(f["google_place_id"]),
-                                           phone_holders(cur, f["firm_id"], f["phones"]))
+                                           phone_holders(cur, f["firm_id"], f["phones"]), f["has_facebook"])
             print("%s: %s%s%s | %d searches, %d pages read, %d directory pages"
                   % (f["firm_id"], res["outcome"], (" " + res["website"]) if res["website"] else "",
                      (" -> DIRECTORY LISTING (%s)" % rule) if rule else "",
@@ -333,7 +336,7 @@ def main():
                                  notes = concat_ws(' ', notes, %s::text) where firm_id = %s""",
                             (DIRECTORY_STATUS, "Directory listing, not a firm (%s; website search of %s, Spec v2.30)."
                              % (rule, TODAY), f["firm_id"]))
-            elif f["status"] == DIRECTORY_STATUS and (f["google_place_id"]):
+            elif f["status"] == DIRECTORY_STATUS and (f["google_place_id"] or f["has_facebook"]):
                 cur.execute("update firms set firm_status = null where firm_id = %s", (f["firm_id"],))
                 count["back to firm"] += 1
             con.commit()

@@ -53,6 +53,8 @@ def test_generic_name_with_website_or_google_stays_a_firm():
     assert W.is_directory_record(firm, True, False, {}) is None
     assert W.is_directory_record(firm, False, True, {}) is None
     assert W.is_directory_record(firm, False, False, {}) == "generic name"
+    # Tim 2026-12-19: a Facebook page (Meta place) keeps it a firm, scored as a no-website firm.
+    assert W.is_directory_record(firm, False, False, {}, has_facebook=True) is None
 
 
 def test_shared_lead_number():
