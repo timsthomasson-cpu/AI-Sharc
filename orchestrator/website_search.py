@@ -115,9 +115,9 @@ def read_page(url, firm_name):
     html = ""
     final = url
     if initial is not None and initial.accessible and initial.exact:
-        html, final = initial.exact, initial.url or url
+        html, final = initial.exact, initial.source_url or url
     elif rendered is not None and rendered.accessible and rendered.exact:
-        html, final = rendered.exact, rendered.url or url
+        html, final = rendered.exact, rendered.source_url or url
     text = fw.get("text") or ""
     readable = bool(text)
     page = {"url": url, "final_url": final, "html": html, "text": text, "readable": readable}
@@ -162,7 +162,10 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0):
         for url in cands:
             if len(tried) >= MAX_DOMAINS:
                 break
-            page = read(url, firm["name"])
+            try:
+                page = read(url, firm["name"])
+            except Exception as exc:  # noqa: BLE001 — one bad page never stops the run
+                page = {"url": url, "final_url": url, "readable": False, "error": str(exc)[:200]}
             ok, method, why = judge(firm, page)
             tried.append({"url": url, "final_url": page.get("final_url"), "accepted": ok, "why": why})
             if ok:
