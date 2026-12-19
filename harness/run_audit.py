@@ -1830,6 +1830,14 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         notes.append("No firm website found — NO-WEBSITE (firm side): the "
                      "firm is scored from its listings, capped at D and "
                      "flagged No readable website (Spec v2.14 s.5).")
+        ws = firm.get("website_search") or {}
+        if ws:
+            # Spec v2.30 change 1: the minimum discovery set (s.5) was run by the website search.
+            notes.append("Website search of %s: %d Brave searches, %s." % (
+                ws.get("date"), ws.get("searches") or 0, ws.get("outcome")))
+            if ws.get("directory_listings"):
+                notes.append("Directory listings found for the firm (not its website): %s."
+                             % ", ".join(ws["directory_listings"][:5]))
 
     # --- Google / Yelp (evidence layer, re-run r2) ----------------------
     # The Yelp URL comes from the Meta place record's links, else a web

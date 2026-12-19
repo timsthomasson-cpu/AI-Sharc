@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""Website search with Brave, and directory listings taken off the firm list (RUN_TASK=website_search,
+Spec v2.30 changes 1-3, asked for by Tim 2026-12-19).
+
+Which firms: RUN_FIRM_IDS (comma separated), or every firm named in a pilot query's runs (QUERY_LIKE,
+default 'hvac-houston-77002-%') that needs it:
+  - no website on record, or a website on a directory or shared host (change 2), or
+  - its latest audit recorded the website PARKED, WRONG-CONTENT, DEAD or SUSPENDED (firm side).
+Closed firms are skipped. CERT-INVALID, BLOCKED and NO-RESPONSE sites are the firm's own and are not searched.
+A firm already marked 'directory listing' is searched again (a website found later makes it a firm again).
+
+Per firm, up to three Brave searches (stop at the first accepted website):
+  1. "<name>" <town> TX      2. "(xxx) xxx-xxxx" (main phone)
+  3. a second phone, else "<name>" <town> TX website
+Candidates: result hosts that are not directory, social, search or builder hosts; at most five domains.
+Each candidate's home page is read with the website reader (two methods) and accepted when it is readable,
+not parked or a placeholder, and (a) shows one of the firm's phones (text, tel: link or structured data), or
+(b) its website name equals the firm's normalised name and the page names the firm's town or a Houston-area
+ZIP. A domain held by another firm: same normalised name -> merged; different name -> reported, not written.
+
+Writes (unless DRY_RUN=1): firms.website_url (the old address kept in notes when it was parked, wrong
+content, dead, suspended or a directory page), public.website_searches (one row per firm and search), and
+firm_status 'directory listing' for records that are not firms (change 3) -- or back to NULL (in business)
+when a record so marked now has a website or Google place.
+"""
+import json
+import os
+import re
+import sys
+import time
+from datetime import date
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
+
+from aisharc_harness.evidence import search as S  # noqa: E402
+from aisharc_harness.rules import directories as D  # noqa: E402
+from aisharc_harness.rules.engine import norm_phone, norm_text  # noqa: E402
+
+REPLACEABLE = ("PARKED", "WRONG-CONTENT", "DEAD", "SUSPENDED")
+HOUSTON_ZIP = re.compile(r"\b77[0-5]\d\d\b")
+MAX_DOMAINS = 5
+DIRECTORY_STATUS = "directory listing"
+TODAY = date.today().isoformat()
+
+
+def phone_text(p):
+    n = norm_phone(p)
+    return "(%s) %s-%s" % (n[:3], n[3:6], n[6:]) if n else None
+
+
+def queries_for(firm):
+    town = firm.get("town") or "Houston"
+    qs = ['"%s" %s TX' % (firm["name"].strip(), town)]
+    phones = [phone_text(p) for p in firm["phones"]]
+    phones = [p for p in dict.fromkeys(phones) if p]
+    if phones:
+        qs.append('"%s"' % phones[0])
+    qs.append('"%s"' % phones[1] if len(phones) > 1 else '"%s" %s TX website' % (firm["name"].strip(), town))
+    return qs
+
+
+def candidates(results, seen):
+    """Result URLs that may be a firm's own site, as home-page URLs, one per registrable domain; and
+    the directory pages among the results."""
+    out, dirs = [], []
+    for r in results:
+        url = r.get("url") or ""
+        host = D.host_of(url)
+        if not host:
+            continue
+        if D.is_directory_url(url):
+            dirs.append(r)
+            continue
+        dom = ".".join(host.split(".")[-2:])
+        if dom in seen:
+            continue
+        seen.add(dom)
+        scheme = "https" if url.lower().startswith("https") else "http"
+        out.append("%s://%s/" % (scheme, host))
+    return out, dirs
+
+
+def judge(firm, page):
+    """page: {"url", "final_url", "html", "text", "readable", "parked", "site_name", "phones"}.
+    Returns (accepted, method, why)."""
+    if not page.get("readable"):
+        return False, None, "not readable"
+    if page.get("parked"):
+        return False, None, "parked or placeholder"
+    if D.is_directory_url(page.get("final_url")):
+        return False, None, "redirects to a directory page"
+    own = {norm_phone(p) for p in firm["phones"]} - {None}
+    seen = {norm_phone(p) for p in page.get("phones") or []} - {None}
+    if own & seen:
+        return True, "phone", "shows %s" % phone_text(sorted(own & seen)[0])
+    name_ok = bool(page.get("site_name")) and norm_text(page["site_name"]) == norm_text(firm["name"])
+    text = page.get("text") or ""
+    town = firm.get("town") or "Houston"
+    area_ok = bool(HOUSTON_ZIP.search(text)) or bool(re.search(r"\b%s\b" % re.escape(town), text, re.I))
+    if name_ok and area_ok:
+        return True, "name and area", "website name %r and %s named; phone not shown" % (page["site_name"], town)
+    if name_ok:
+        return False, None, "name matches but the page names neither %s nor a Houston-area ZIP" % town
+    return False, None, "neither a phone of the firm nor its name (site name %r)" % (page.get("site_name") or "")
+
+
+def read_page(url, firm_name):
+    """Read a candidate home page with the audit's website reader."""
+    import run_audit as RA
+    from aisharc_harness.evidence import fetchers as F
+    fw = F.fetch_website(url)
+    initial, rendered = fw.get("initial_html"), fw.get("rendered")
+    html = ""
+    final = url
+    if initial is not None and initial.accessible and initial.exact:
+        html, final = initial.exact, initial.url or url
+    elif rendered is not None and rendered.accessible and rendered.exact:
+        html, final = rendered.exact, rendered.url or url
+    text = fw.get("text") or ""
+    readable = bool(text)
+    page = {"url": url, "final_url": final, "html": html, "text": text, "readable": readable}
+    if not readable:
+        return page
+    phones = list(RA.find_phones(text)) + list(RA.tel_link_phones(html))
+    try:
+        ld = F.parse_json_ld(html) or {}
+        tel = (ld.get("node") or {}).get("telephone")
+        if tel:
+            phones += tel if isinstance(tel, list) else [tel]
+    except Exception:  # noqa: BLE001 — structured data is a bonus, not a requirement
+        pass
+    page["phones"] = [str(p) for p in phones]
+    page["parked"] = RA.is_parked_page(text, final) or bool(
+        RA.placeholder_or_empty({"home_text": text, "home_html": html}, {"name": firm_name}))
+    try:
+        name, how = RA.site_name_from_html(html, final, firm_name)
+        # The name must be the site's own (structured data, og:site_name, logo, title), not the firm's name
+        # merely appearing in the text: a page about another business can mention it.
+        page["site_name"] = None if (how or "").startswith("firm name found in visible text") else name
+    except Exception:  # noqa: BLE001
+        page["site_name"] = None
+    return page
+
+
+def search_firm(firm, search=S.search_top, read=read_page, pause=1.0):
+    """Run the searches for one firm. Returns a result dict (no database access)."""
+    seen, tried, dirs, done = set(), [], [], []
+    for q in queries_for(firm):
+        results = search(q)
+        done.append({"q": q, "results": len(results)})
+        cands, d = candidates(results, seen)
+        fid_words = set(D.name_words(firm["name"]))
+        own = {norm_phone(p) for p in firm["phones"]} - {None}
+        for r in d:
+            blob = "%s %s" % (r.get("title", ""), r.get("excerpt", ""))
+            if (own & {norm_phone(p) for p in re.findall(r"\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}", blob)}) or \
+                    (fid_words and fid_words <= set(D.name_words(blob))):
+                if r["url"] not in [x["url"] for x in dirs]:
+                    dirs.append({"url": r["url"], "title": r.get("title", "")[:120]})
+        for url in cands:
+            if len(tried) >= MAX_DOMAINS:
+                break
+            page = read(url, firm["name"])
+            ok, method, why = judge(firm, page)
+            tried.append({"url": url, "final_url": page.get("final_url"), "accepted": ok, "why": why})
+            if ok:
+                return {"outcome": "website found", "website": page.get("final_url") or url, "method": method,
+                        "why": why, "queries": done, "tried": tried, "directory_listings": dirs}
+        if pause:
+            time.sleep(pause)
+    return {"outcome": "no own website found", "website": None, "method": None, "why": None,
+            "queries": done, "tried": tried, "directory_listings": dirs}
+
+
+def is_directory_record(firm, has_website, has_google, holders, has_facebook=False):
+    """Spec v2.30 change 3. Returns 'generic name', 'shared lead number' or None. A firm with an own website,
+    a Google listing or a Facebook page (Meta place or page link) is a firm (Tim 2026-12-19): with no website
+    it is scored as a no-website firm (s.5)."""
+    if has_website or has_google or has_facebook:
+        return None
+    if D.is_generic_name(firm["name"], firm.get("town")):
+        return "generic name"
+    phones = [norm_phone(p) for p in firm["phones"]]
+    if D.shared_lead_number([p for p in phones if p], holders, norm_text(firm["name"])):
+        return "shared lead number"
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Database side
+# ---------------------------------------------------------------------------
+
+def load_firms(cur, ids, like):
+    base = """select f.firm_id, f.name, f.website_url, f.unique_primary_phone, coalesce(f.town, 'Houston'),
+                     f.google_place_id, f.firm_status, f.notes,
+                     (f.meta_place_id is not null or f.facebook_page_url is not null),
+                     (select a.access_reason from audits a where a.firm_id = f.firm_id
+                       order by a.checked_at desc limit 1)
+              from firms f"""
+    if ids:
+        cur.execute(base + " where f.firm_id = any(%s) order by f.firm_id", (ids,))
+    else:
+        cur.execute(base + """ where f.firm_id in (select m.firm_id from agent_run_firms m join agent_runs r using (run_id)
+                                  where r.query_id like %s) order by f.firm_id""", (like,))
+    rows = cur.fetchall()
+    firms = []
+    for fid, name, site, phone, town, gpid, status, notes, has_fb, reason in rows:
+        cur.execute("select phone from firm_phones where firm_id = %s", (fid,))
+        phones = [phone] + [r[0] for r in cur.fetchall()]
+        phones = list(dict.fromkeys(p for p in (norm_phone(x) for x in phones if x) if p))
+        if not phones and phone:   # '832-304-4489 / 832-304-4458'
+            phones = list(dict.fromkeys(p for p in (norm_phone(x) for x in re.split(r"[/,;]", phone)) if p))
+        firms.append({"firm_id": fid, "name": name, "website": site, "phones": phones, "town": town,
+                      "google_place_id": gpid, "has_facebook": bool(has_fb), "status": status, "notes": notes, "access_reason": reason})
+    return firms
+
+
+def needs_search(f):
+    if f["status"] in ("permanently closed", "temporarily closed"):
+        return False, "closed"
+    if not f["website"]:
+        return True, "no website on record"
+    if D.is_directory_url(f["website"]):
+        return True, "website on record is a directory or shared page"
+    if (f["access_reason"] or "") in REPLACEABLE:
+        return True, "website on record read %s" % f["access_reason"]
+    return False, "has a website"
+
+
+def phone_holders(cur, firm_id, phones):
+    holders = {}
+    for p in phones:
+        cur.execute("""select distinct f.name from firms f left join firm_phones fp on fp.firm_id = f.firm_id
+                       where f.firm_id <> %s and (public.phone_digits(f.unique_primary_phone) = %s or fp.phone = %s)""",
+                    (firm_id, p, p))
+        holders[p] = {norm_text(r[0]) for r in cur.fetchall()}
+    return holders
+
+
+def domain_holder(cur, firm_id, url):
+    cur.execute("""select firm_id, name from firms where firm_id <> %s and website_url is not null
+                   and public.website_host(website_url) = public.website_host(%s::text) limit 1""", (firm_id, url))
+    return cur.fetchone()
+
+
+def ensure_table(cur):
+    cur.execute("""create table if not exists public.website_searches (
+                     id bigserial primary key, firm_id text not null references public.firms(firm_id),
+                     searched_at timestamptz not null default now(), reason text, outcome text not null,
+                     website_found text, method text, why text, queries jsonb, tried jsonb,
+                     directory_listings jsonb, directory_rule text, spec_version text default '2.30')""")
+
+
+def main():
+    from db import connect
+    if not os.environ.get("BRAVE_SEARCH_API_KEY"):
+        print("BRAVE_SEARCH_API_KEY not set")
+        return 1
+    dry = os.environ.get("DRY_RUN") == "1"
+    ids = [x.strip() for x in os.environ.get("RUN_FIRM_IDS", "").split(",") if x.strip()]
+    like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
+    count = {"searched": 0, "website found": 0, "no own website found": 0, "directory listing": 0,
+             "back to firm": 0, "held by another firm": 0, "merged": 0, "skipped": 0}
+    with connect() as con, con.cursor() as cur:
+        if not dry:
+            ensure_table(cur)
+            con.commit()
+        firms = load_firms(cur, ids, like)
+        print("%d firms (%s)" % (len(firms), "dry run" if dry else "writing"))
+        for f in firms:
+            go, why_search = needs_search(f)
+            if not go:
+                count["skipped"] += 1
+                print("%s: skipped (%s)" % (f["firm_id"], why_search))
+                continue
+            count["searched"] += 1
+            res = search_firm(f)
+            site = res["website"]
+            note = None
+            if site:
+                held = domain_holder(cur, f["firm_id"], site)
+                if held and norm_text(held[1]) != norm_text(f["name"]):
+                    count["held by another firm"] += 1
+                    res["outcome"] = "held by another firm"
+                    res["why"] = "%s is the website of %s (%s); not written" % (site, held[0], held[1])
+                    site = None
+                elif held:
+                    count["merged"] += 1
+                    res["outcome"] = "same firm as %s" % held[0]
+                    print("%s: same name and website as %s -> merged" % (f["firm_id"], held[0]))
+                    if not dry:
+                        cur.execute("update agent_run_firms set firm_id = %s, matched_firm = %s, match_status = 'matched' "
+                                    "where firm_id = %s", (held[0], held[1], f["firm_id"]))
+                        cur.execute("update firms set merged_from = coalesce(merged_from, '[]'::jsonb) || to_jsonb(%s::text) "
+                                    "where firm_id = %s", (f["firm_id"], held[0]))
+                        cur.execute("update firms set notes = concat_ws(' ', notes, %s::text) where firm_id = %s",
+                                    ("Merged into %s by the website search of %s (same name and website); no longer audited."
+                                     % (held[0], TODAY), f["firm_id"]))
+                    site = None
+                else:
+                    count["website found"] += 1
+                    if f["website"]:
+                        note = "Previous website %s (%s) replaced by the website search of %s (Spec v2.30)." % (
+                            f["website"], f["access_reason"] or "directory or shared page", TODAY)
+                    else:
+                        note = "Website found by the website search of %s (%s; Spec v2.30)." % (TODAY, res["method"])
+            else:
+                count["no own website found"] += 1 if res["outcome"] == "no own website found" else 0
+            rule = None
+            if res["outcome"] in ("no own website found", "held by another firm"):
+                keeps_site = bool(f["website"]) and not D.is_directory_url(f["website"])
+                rule = is_directory_record(f, keeps_site, bool(f["google_place_id"]),
+                                           phone_holders(cur, f["firm_id"], f["phones"]), f["has_facebook"])
+            print("%s: %s%s%s | %d searches, %d pages read, %d directory pages"
+                  % (f["firm_id"], res["outcome"], (" " + res["website"]) if res["website"] else "",
+                     (" -> DIRECTORY LISTING (%s)" % rule) if rule else "",
+                     len(res["queries"]), len(res["tried"]), len(res["directory_listings"])))
+            if dry:
+                continue
+            cur.execute("""insert into public.website_searches (firm_id, reason, outcome, website_found, method, why,
+                             queries, tried, directory_listings, directory_rule)
+                           values (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s)""",
+                        (f["firm_id"], why_search, res["outcome"], res["website"], res["method"], res["why"],
+                         json.dumps(res["queries"]), json.dumps(res["tried"]), json.dumps(res["directory_listings"]), rule))
+            if site:
+                cur.execute("""update firms set website_url = %s, verification_status = 'verified',
+                                 notes = concat_ws(' ', notes, %s::text) where firm_id = %s""", (site, note, f["firm_id"]))
+                if f["status"] == DIRECTORY_STATUS:
+                    cur.execute("update firms set firm_status = null where firm_id = %s", (f["firm_id"],))
+                    count["back to firm"] += 1
+            elif rule:
+                count["directory listing"] += 1
+                cur.execute("""update firms set firm_status = %s, last_checked_date = current_date,
+                                 notes = concat_ws(' ', notes, %s::text) where firm_id = %s""",
+                            (DIRECTORY_STATUS, "Directory listing, not a firm (%s; website search of %s, Spec v2.30)."
+                             % (rule, TODAY), f["firm_id"]))
+            elif f["status"] == DIRECTORY_STATUS and (f["google_place_id"] or f["has_facebook"]):
+                cur.execute("update firms set firm_status = null where firm_id = %s", (f["firm_id"],))
+                count["back to firm"] += 1
+            con.commit()
+    print("done: %s" % ", ".join("%s %d" % kv for kv in count.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
