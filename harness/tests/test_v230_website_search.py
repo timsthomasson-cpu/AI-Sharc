@@ -167,3 +167,8 @@ def test_a_shared_lead_number_does_not_prove_a_website():
     p = page(final_url="https://carpetcleaning-seabrooktx.com/", phones=["(832) 304-4489"])
     assert W.judge(firm, p)[0]
     assert not W.judge(firm, p, lead_phones={"8323044489"})[0]
+
+
+def test_loose_phone_format_is_read():
+    found = [W.norm_phone(x) for x in W.LOOSE_PHONE.findall("Jeremy Horn (713) 249 - 6132, office 281.555.0101")]
+    assert "7132496132" in found and "2815550101" in found
