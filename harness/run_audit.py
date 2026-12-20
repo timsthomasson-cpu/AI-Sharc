@@ -2375,6 +2375,17 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
                       ([listing["phone"]] if listing else []) +
                       ([yelp.get("phone")] if yelp.get("accessible") else []) +
                       ([gf.get("phone")] if gf.get("phone") else [])} - {None}
+    # Spec v2.32 change 4: the phones each source shows, kept in firm_phones by the loader (load_phones.py).
+    # Only phone numbers are kept from Google (no ratings, reviews or wording; Spec s.4).
+    firm["_phones_record"] = {
+        "firm_id": firm.get("firm_id"),
+        "website_readable": bool(use_site),
+        "website": sorted({norm_phone(p) for p in website_phones} - {None}) if use_site else [],
+        "google": norm_phone(gf.get("phone")) if gf.get("phone") else None,
+        "meta": norm_phone(listing["phone"]) if listing and listing.get("phone") else None,
+        "yelp": norm_phone(yelp.get("phone")) if yelp.get("accessible") and yelp.get("phone") else None,
+        "checked_on": run_date,
+    }
     listing_addresses = []
     if listing and listing.get("address"):
         a = listing["address"]
@@ -3123,6 +3134,10 @@ def write_firm_outputs(out_dir: str, firm: dict, disc: dict, result,
         with open(os.path.join(out_dir, delivery_filename),
                   "w", encoding="utf-8") as fh:
             json.dump(delivery, fh, indent=2, sort_keys=False)
+    # Phones seen per source (Spec v2.32 change 4).
+    if firm.get("_phones_record"):
+        with open(os.path.join(out_dir, "%s__phones.json" % prefix), "w", encoding="utf-8") as fh:
+            json.dump(firm["_phones_record"], fh, indent=2, sort_keys=False)
     # Places named on the website (Spec v2.24 s.13): stored, not scored.
     with open(os.path.join(out_dir, "%s__places.json" % prefix), "w", encoding="utf-8") as fh:
         prec = (pages or {}).get("_places_record") if isinstance(pages, dict) else None

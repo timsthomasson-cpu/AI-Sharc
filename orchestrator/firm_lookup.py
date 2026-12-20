@@ -79,6 +79,45 @@ def classify(firm, places):
     return "no match", None
 
 
+def holder(cur, firm, pid, site, phone):
+    """Spec v2.32 change 3: the record the accepted listing belongs to, if any. Returns (row, clash).
+    The same Google place ID merges whatever the name (one listing is one business). A website, then a phone,
+    merges only when the names agree (normalised name or alias); a phone shared by differently named firms or
+    flagged 'listings disagree' never decides. A website or phone held by a differently named firm is a clash:
+    not merged and not written. Alphabetical order never decides."""
+    cur.execute("select firm_id from firms where firm_id <> %s and google_place_id = %s limit 1", (firm["firm_id"], pid))
+    r = cur.fetchone()
+    if r:
+        return r, None
+    name_ok = """(public.normalise_firm_name(f.name) = public.normalise_firm_name(%s)
+                   or replace(public.normalise_firm_name(f.name), ' ', '') = any(public.firm_name_aliases(%s)))"""
+    if site:
+        cur.execute("select f.firm_id, " + name_ok + " from firms f where f.firm_id <> %s and f.website_url is not null "
+                    "and coalesce(f.notes, '') !~ 'Merged into [a-z0-9-]+' "
+                    "and public.website_host(f.website_url) = public.website_host(%s::text) order by 2 desc, f.firm_id",
+                    (firm["name"], firm["name"], firm["firm_id"], site))
+        rows = cur.fetchall()
+        same = [x for x in rows if x[1]]
+        if len(same) == 1:
+            return (same[0][0],), None
+        if rows:
+            return None, "website %s is held by %s with a different name" % (site, rows[0][0])
+    ph = norm_phone(phone) if phone else None
+    if ph:
+        cur.execute("select distinct f.firm_id, " + name_ok + ", f.phone_check is not null from firms f "
+                    "left join firm_phones p on p.firm_id = f.firm_id where f.firm_id <> %s "
+                    "and coalesce(f.notes, '') !~ 'Merged into [a-z0-9-]+' "
+                    "and (public.phone_digits(f.unique_primary_phone) = %s or p.phone = %s)",
+                    (firm["name"], firm["name"], firm["firm_id"], ph, ph))
+        rows = cur.fetchall()
+        same = [x for x in rows if x[1] and not x[2]]
+        if rows and len(same) == len(rows) == 1:
+            return (same[0][0],), None
+        if rows:
+            return None, "phone %s is held by %s (shared or with a different name)" % (ph, ", ".join(sorted(x[0] for x in rows)))
+    return None, None
+
+
 def main():
     from db import connect
     key = GP.api_key()
@@ -87,7 +126,7 @@ def main():
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
-    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "no match": 0, "search failed": 0}
+    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "held by another firm": 0, "no match": 0, "search failed": 0}
     with connect() as con, con.cursor() as cur:
         cur.execute("""select distinct f.firm_id, f.name, f.address, coalesce(f.town, 'Houston')
                        from firms f join agent_run_firms m on m.firm_id = f.firm_id join agent_runs r using (run_id)
@@ -115,12 +154,11 @@ def main():
             pid, site = place.get("id"), place.get("websiteUri")
             phone = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
             host = GP.norm_website(site)
-            cur.execute("""select firm_id from firms where firm_id <> %s and (google_place_id = %s
-                             or (%s::text is not null and public.website_host(website_url) = public.website_host(%s::text))
-                             or (%s::text is not null and public.phone_digits(unique_primary_phone) = public.phone_digits(%s::text)))
-                           order by (google_place_id = %s::text) desc nulls last, firm_id limit 1""",
-                        (firm["firm_id"], pid, site, site, phone, phone, pid))
-            row = cur.fetchone()
+            row, clash = holder(cur, firm, pid, site, phone)
+            if clash:
+                out["held by another firm"] += 1
+                print("%s: %s -> not merged (Spec v2.32), identity not confirmed" % (firm["firm_id"], clash))
+                continue
             if row:
                 cur.execute("select address from firms where firm_id = %s", (row[0],))
                 taddr = (cur.fetchone() or [None])[0]
