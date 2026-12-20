@@ -1,26 +1,25 @@
--- Spec v2.32 (Tim 2026-12-20: "yes"; "1. yes 2. show me the list"; then, on the reworked rules, "yes. do not include
--- toll free and VOIP when determining lead numbers"; draft claude/spec-v2.32-draft-shared-phones.md, revised).
--- Two records, or an agent mention and a firm, are linked or merged only at 70% confidence or more. Test database only.
+-- Spec v2.32 (Tim 2026-12-20: "yes"; "1. yes 2. show me the list"; "if we cannot have a 70% confidence they are the
+-- same firm, we should not merge"; "yes. do not include toll free and VOIP when determining lead numbers"; and his
+-- 50-pair check of 20 Dec: close names match; mind Houston against Dallas; generic names are directory listings).
+-- An agent mention is linked, and two records are merged, only at 70% confidence or more. Test database only.
 --
 -- 1. firms.phone_check: 'listings disagree: ...' (set by orchestrator/load_phones.py after each audit load).
--- 2. identifying_words(name): the words of a name that say which firm it is -- not trade, legal or marketing words,
---    and not a Texas place name (public.tx_place_names; one-, two- and three-word places, e.g. 'spring branch').
--- 3. phone_holders(phone); phone_lead_signals(phone) -> the signs that a phone is a shared or lead number:
---      shared            held by firms with different normalised names
---      not on own site   a holder's website was read and does not show it
---      no websites       none of its holders has a website
---      agent names       agents gave it under names that are not the same firm (no shared identifying word)
---    A phone that is shared, or shows two or more of the signs, counts nothing (phone_counts()).
---    Toll-free and VoIP are not signs (Tim 2026-12-20). View lead_phones lists them for review.
--- 4. match_confidence(...): the evidence for one candidate firm, combined as 1 - prod(1 - p):
---      same Google place ID 95; same website 85; the agent's name is the website address 80; same street
---      address 80; same name and town (or a name unique in the list) 75; same name elsewhere 50; a phone that
---      counts 70; a name variant unique in the list 70; otherwise a shared identifying word 40.
---    Caps: the agent's website differs and the names share neither the name nor an identifying word -> 30;
---    both street addresses known and different -> 40 (branches), unless the same Google place ID.
--- 5. match_agent_mention(): every candidate (place ID, website, phone holders, name, alias) is scored; the best at
---    70 or more is linked (ties: the query's area, then an audit for the area, then the most identifiers);
---    otherwise the mention stays unlinked ('name, not settled') for the firm lookup.
+-- 2. core_words(name): the name without trade, legal and marketing words ('Comfort Star AC Repair Houston' ->
+--    {star, houston}); place names are kept, because a place is often the firm's own name ('Bellaire', 'Heights').
+--    is_generic_name(name): nothing left but Houston / TX / Texas ('AC Repair Houston', 'HVAC Services Houston, TX')
+--    -- a directory-style name: the name never counts as evidence.
+--    metro_of(firm): the first two digits of the firm's ZIP (77 Houston area, 75 Dallas, 76 Fort Worth ...).
+-- 3. phone_holders / phone_lead_signals / phone_counts / view lead_phones: a phone counts nothing when it is shared
+--    (held by differently named firms) or shows two or more signs (not on a holder's own site; no holder has a
+--    website; agents give it under unrelated names). Toll-free and VoIP are not signs.
+-- 4. match_confidence(...): evidence combined as 1 - prod(1 - p):
+--      same Google place ID 95; same website 85; the name is the firm's website address 80; same street address 80;
+--      the same name, or the same core name, 85 in the same metro, 50 in another; one core name inside the other
+--      75 in the same metro, 40 in another; a phone that counts 70. A generic name counts only when identical.
+--    Caps: names unrelated and the agent's website differs -> 30; both street addresses known and different -> 40.
+-- 5. match_agent_mention(): every candidate (place ID, website, phone holders, name, alias, core name) is scored; the
+--    best at 70 or more is linked (ties: the query's area, an audit for the area, the most identifiers); otherwise
+--    the mention stays unlinked ('name, not settled') for the firm lookup.
 
 alter table public.firms add column if not exists phone_check text;
 comment on column public.firms.phone_check is
@@ -34,46 +33,39 @@ alter table public.agent_run_firms add constraint agent_run_firms_match_rung_che
   'name + strongest record', 'name, phone or website differs', 'name, not settled', 'website + audited record',
   'phone + audited record']) or match_rung like 'confidence %');
 
-create or replace function public.identifying_words(p_name text) returns text[] language plpgsql stable
+create or replace function public.core_words(p_name text) returns text[] language sql immutable
 set search_path to 'public', 'pg_temp' as $f$
-declare
-  w text[] := regexp_split_to_array(public.normalise_firm_name(p_name), ' +');
-  keep boolean[]; n int; i int; k int; out text[] := '{}';
-  generic text[] := array['ac','air','conditioning','conditioner','heating','heat','cooling','cool','hvac','and','repair','repairs',
-    'service','services','plumbing','electric','electrical','mechanical','company','co','inc','llc','corp','ltd','systems',
-    'system','the','of','a','c','pro','pros','expert','experts','home','homes','installation','installations','installers',
+  select coalesce(array_agg(w order by o) filter (where length(w) > 1 and w !~ '^\d+$' and not (w = any(array[
+    'ac','air','conditioning','conditioner','heating','heat','cooling','cool','hvac','and','repair','repairs','service',
+    'services','plumbing','electric','electrical','mechanical','company','co','inc','llc','corp','ltd','systems','system',
+    'the','of','a','c','pro','pros','expert','experts','home','homes','installation','installations','installers',
     'refrigeration','duct','ducts','contractor','contractors','best','top','local','emergency','24','7','247','near','me',
-    'affordable','quality','reliable','tx','texas','usa','directory','listing','residential','commercial','solutions',
-    'comfort','climate','energy','building','buildings','group','enterprises','solutions'];
-begin
-  -- 'h town' -> 'htown', 'a 1' kept apart: a single letter is joined to the word after it ('H-Town', 'J-Rod').
-  w := regexp_split_to_array(regexp_replace(public.normalise_firm_name(p_name), '(^| )([a-z]) ([a-z]{2,})', '\1\2\3', 'g'), ' +');
-  n := coalesce(array_length(w, 1), 0);
-  if n = 0 or w = '{""}' then return out; end if;
-  keep := array_fill(true, array[n]);
-  -- Texas place names, longest first (three, two, then one word).
-  for k in reverse 3..1 loop
-    i := 1;
-    while i + k - 1 <= n loop
-      if keep[i] and exists (select 1 from tx_place_names t where t.name_norm = array_to_string(w[i:i + k - 1], ' ')) then
-        for j in i..i + k - 1 loop keep[j] := false; end loop;
-      end if;
-      i := i + 1;
-    end loop;
-  end loop;
-  for i in 1..n loop
-    if keep[i] and length(w[i]) > 1 and not (w[i] = any(generic)) and w[i] !~ '^\d+$' then out := out || w[i]; end if;
-  end loop;
-  return out;
-end; $f$;
+    'affordable','quality','reliable','usa','directory','listing','listings','listed','as','generic','location',
+    'residential','commercial','solutions','comfort','climate','energy','building','buildings','group','enterprises']))), '{}')
+  from unnest(regexp_split_to_array(
+         regexp_replace(public.normalise_firm_name(regexp_replace(regexp_replace(coalesce(p_name, ''), '\(.*?\)', '', 'g'), '[''’]s\M', 's', 'g')),
+                        '(^| )([a-z]) ([a-z]{2,})', '\1\2\3', 'g'), ' +')) with ordinality t(w, o)
+$f$;
 
--- Each firm's identifying words, kept on the record (indexed) so the name-variant check is quick.
+create or replace function public.is_generic_name(p_name text) returns boolean language sql immutable
+set search_path to 'public', 'pg_temp' as $f$
+  select public.core_words(p_name) <@ array['houston', 'tx', 'texas', 'htx']
+$f$;
+
+create or replace function public.metro_of(p_firm_id text) returns text language sql stable
+set search_path to 'public', 'pg_temp' as $f$
+  select left(coalesce(f.firm_zip, substring(f.town_zip from '\d{5}'),
+                       (select t.zip from tx_place_names t where t.name_norm = lower(f.town) and t.kind = 'city' order by t.zip limit 1)), 2)
+    from firms f where f.firm_id = p_firm_id
+$f$;
+
+-- Each firm's core words, kept on the record (indexed) so candidates are found quickly.
 alter table public.firms add column if not exists name_words text[];
-update public.firms set name_words = public.identifying_words(name);
+update public.firms set name_words = public.core_words(name);
 create index if not exists firms_name_words_idx on public.firms using gin (name_words);
 create or replace function public.firms_name_words_trg() returns trigger language plpgsql
 set search_path to 'public', 'pg_temp' as $t$
-begin new.name_words := public.identifying_words(new.name); return new; end; $t$;
+begin new.name_words := public.core_words(new.name); return new; end; $t$;
 drop trigger if exists firms_name_words on public.firms;
 create trigger firms_name_words before insert or update of name on public.firms
   for each row execute function public.firms_name_words_trg();
@@ -108,7 +100,7 @@ begin
     foreach a in array names loop
       foreach b in array names loop
         if a < b and public.normalise_firm_name(a) <> public.normalise_firm_name(b)
-           and not (public.identifying_words(a) && public.identifying_words(b)) then
+           and not (public.core_words(a) && public.core_words(b)) then
           found := true; exit outer;
         end if;
       end loop;
@@ -140,11 +132,9 @@ create or replace function public.match_confidence(p_name text, p_phone text, p_
 returns record language plpgsql stable set search_path to 'public', 'pg_temp' as $f$
 declare
   f record; host text := public.website_host(nullif(p_website, '')); ph text := public.phone_digits(p_phone);
-  nn text := public.normalise_firm_name(p_name);
-  q_town text := nullif(btrim(split_part(coalesce(p_town_zip, ''), ',', 1)), ''); q_zip text := substring(coalesce(p_town_zip, '') from '(\d{5})');
-  miss float := 1.0; r text[] := '{}'; name_eq boolean; ident boolean; same_place boolean := false; cap int := 100;
-  in_area boolean; unique_name boolean; sk text := public.street_key(p_address); fk text;
-  aw text[]; fw text[]; variant boolean; dom text;
+  q_metro text := left(substring(coalesce(p_town_zip, '') from '\d{5}'), 2); f_metro text;
+  miss float := 1.0; r text[] := '{}'; aw text[]; fw text[]; gen boolean; same_metro boolean; related boolean := false;
+  same_place boolean := false; cap int := 100; sk text := public.street_key(p_address); fk text; dom text; name_eq boolean;
 begin
   select * into f from firms where firm_id = p_firm_id;
   if not found then confidence := 0; reasons := 'no such firm'; return; end if;
@@ -156,39 +146,39 @@ begin
   end if;
   fk := public.street_key(f.address);
   if sk is not null and fk is not null and sk = fk then miss := miss * 0.20; r := r || 'same street address'::text; end if;
-  name_eq := nn <> '' and (public.normalise_firm_name(f.name) = nn
+  aw := public.core_words(p_name); fw := public.core_words(f.name);
+  gen := public.is_generic_name(p_name) or public.is_generic_name(f.name);
+  f_metro := public.metro_of(p_firm_id);
+  same_metro := q_metro is null or f_metro is null or q_metro = f_metro;
+  name_eq := public.normalise_firm_name(p_name) <> '' and (public.normalise_firm_name(f.name) = public.normalise_firm_name(p_name)
              or replace(public.normalise_firm_name(f.name), ' ', '') = any(public.firm_name_aliases(p_name)));
-  if name_eq then
-    in_area := lower(coalesce(f.town, '')) = lower(coalesce(q_town, '#')) or coalesce(f.town_zip, '') like '%' || coalesce(q_zip, '#') || '%'
-               or f.firm_zip = q_zip;
-    unique_name := (select count(*) from firms g where public.normalise_firm_name(g.name) = public.normalise_firm_name(f.name)
-                      and coalesce(g.notes, '') !~ 'Merged into [a-z0-9-]+') = 1;
-    if coalesce(in_area, false) or unique_name then miss := miss * 0.25; r := r || 'same name and area'::text;
-    else miss := miss * 0.50; r := r || 'same name, other area'::text; end if;
+  if name_eq or (not gen and cardinality(aw) > 0 and array_to_string(aw, '') = array_to_string(fw, '')) then
+    -- the same name (or the same core name written together, 'All Star' / 'Allstar'), generic or not
+    related := true;
+    if same_metro then miss := miss * 0.15; r := r || 'same name, same metro'::text;
+    else miss := miss * 0.50; r := r || 'same name, other metro'::text; end if;
+  elsif gen then
+    r := r || 'generic name (possible directory listing): only an identical name counts'::text;
+  elsif aw <@ fw and fw <@ aw then
+    related := true;
+    if same_metro then miss := miss * 0.15; r := r || 'same core name, same metro'::text;
+    else miss := miss * 0.50; r := r || 'same core name, other metro'::text; end if;
+  elsif aw <@ fw or fw <@ aw then
+    related := true;
+    if same_metro then miss := miss * 0.25; r := r || 'one name inside the other, same metro'::text;
+    else miss := miss * 0.60; r := r || 'one name inside the other, other metro'::text; end if;
   end if;
-  ident := not name_eq and public.identifying_words(p_name) && public.identifying_words(f.name);
-  -- A name variant: one name's identifying words all appear in the other's ('NBL Air Conditioning' and 'NBL Air
-  -- Conditioning and Heating'), and no other firm in the list has those words.
-  aw := public.identifying_words(p_name); fw := public.identifying_words(f.name);
-  variant := not name_eq and cardinality(aw) > 0 and cardinality(fw) > 0 and (aw <@ fw or fw <@ aw)
-             and (select count(*) from firms g where g.name_words @> (case when cardinality(aw) <= cardinality(fw) then aw else fw end)
-                    and coalesce(g.notes, '') !~ 'Merged into [a-z0-9-]+'
-                    and coalesce(g.firm_status, '') <> 'directory listing') = 1;
-  if variant then miss := miss * 0.30; r := r || 'name variant, unique in the list'::text;
-  elsif ident then miss := miss * 0.60; r := r || 'shared identifying word'::text; end if;
-  -- The agent's name is the firm's website address ('Spring Branch AC' and springbranchac.com).
   dom := split_part(public.website_host(f.website_url), '.', 1);
-  if not name_eq and dom is not null and length(dom) > 4
-     and (replace(nn, ' ', '') = dom or regexp_replace(nn, '\s+(houston|tx|texas)$', '') <> nn and replace(regexp_replace(nn, '\s+(houston|tx|texas)$', ''), ' ', '') = dom
-          or dom = any(public.firm_name_aliases(p_name))) then
-    miss := miss * 0.20; r := r || 'name is the website address'::text;
+  if not gen and dom is not null and length(dom) > 4
+     and (replace(public.normalise_firm_name(p_name), ' ', '') = dom or dom = any(public.firm_name_aliases(p_name))) then
+    miss := miss * 0.20; r := r || 'the name is the website address'::text; related := true;
   end if;
   if ph is not null and f.phone_check is null and f.firm_id in (select public.phone_holders(ph)) then
     if public.phone_counts(ph) then miss := miss * 0.30; r := r || 'same phone'::text;
     else r := r || 'same phone, but a shared or lead number (counts 0)'::text; end if;
   end if;
-  if host is not null and f.website_url is not null and public.website_host(f.website_url) <> host and not name_eq and not ident and not variant then
-    cap := least(cap, 30); r := r || 'name and website disagree (cap 30)'::text;
+  if host is not null and f.website_url is not null and public.website_host(f.website_url) <> host and not related then
+    cap := least(cap, 30); r := r || 'names unrelated and websites differ (cap 30)'::text;
   end if;
   if sk is not null and fk is not null and sk <> fk and not same_place then
     cap := least(cap, 40); r := r || 'different street addresses (cap 40)'::text;
@@ -214,6 +204,9 @@ begin
     union select g.firm_id from firms g where nn <> '' and public.normalise_firm_name(g.name) = nn
     union select g.firm_id from firms g where replace(public.normalise_firm_name(g.name), ' ', '') = any(public.firm_name_aliases(p_name))
           and (g.website_url is not null or g.unique_primary_phone is not null or g.google_place_id is not null or g.meta_place_id is not null)
+    union select g.firm_id from firms g where not public.is_generic_name(p_name) and cardinality(public.core_words(p_name)) > 0
+          and (g.name_words @> public.core_words(p_name) or g.name_words <@ public.core_words(p_name)) and cardinality(g.name_words) > 0
+          and not (g.name_words <@ array['houston', 'tx', 'texas', 'htx'])
   ), s as (
     select c.firm_id, x.confidence, x.reasons,
            (lower(g.town) = lower(q_town) or g.town_zip like '%' || q_zip || '%' or g.firm_zip = q_zip) in_area,
@@ -240,10 +233,10 @@ revoke all on function public.match_agent_mention(text, text, text, text, text, 
 grant execute on function public.match_agent_mention(text, text, text, text, text, text) to service_role;
 revoke all on function public.match_confidence(text, text, text, text, text, text, text) from public, anon, authenticated;
 grant execute on function public.match_confidence(text, text, text, text, text, text, text) to service_role;
-revoke all on function public.identifying_words(text) from public, anon, authenticated;
+revoke all on function public.core_words(text), public.is_generic_name(text), public.metro_of(text) from public, anon, authenticated;
 revoke all on function public.phone_holders(text) from public, anon, authenticated;
 revoke all on function public.phone_lead_signals(text) from public, anon, authenticated;
 revoke all on function public.phone_counts(text) from public, anon, authenticated;
-grant execute on function public.identifying_words(text), public.phone_holders(text), public.phone_lead_signals(text),
+grant execute on function public.core_words(text), public.is_generic_name(text), public.metro_of(text), public.phone_holders(text), public.phone_lead_signals(text),
                           public.phone_counts(text) to service_role;
 revoke all on public.lead_phones from anon, authenticated;
