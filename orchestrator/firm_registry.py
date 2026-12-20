@@ -97,6 +97,26 @@ def attach_website_search(cur, reg):
                                    "directory_listings": [d.get("url") for d in (r[5] or []) if isinstance(d, dict)]}
 
 
+def attach_licence_readings(cur, reg):
+    """Spec v2.33 amendment (Tim 2026-12-20): each firm's last real reading of its licence in the state register
+    (C3.1 read against the register, not itself a carried-over reading) from the last 30 days, used when the
+    register cannot be read during the audit."""
+    ids = [f["firm_id"] for f in reg["firms"]]
+    cur.execute("""select distinct on (a.firm_id) a.firm_id, a.checked_at::date,
+                          substring(r.evidence_note from 'Licence ([A-Za-z0-9-]+) '),
+                          r.evidence_note ~ '(published and active|Current) in the register'
+                     from audit_rows r join audits a on a.audit_id = r.audit_id
+                    where a.firm_id = any(%s) and r.item like 'C3.1%%' and a.checked_at > now() - interval '30 days'
+                      and r.evidence_note !~ 'last reading|could not be read'
+                      and r.evidence_note ~ '(published and active|Current) in the register|register does not show it active'
+                    order by a.firm_id, a.checked_at desc""", (ids,))
+    rows = {r[0]: r for r in cur.fetchall()}
+    for f in reg["firms"]:
+        r = rows.get(f["firm_id"])
+        if r and r[2]:
+            f["licence_reading"] = {"date": str(r[1]), "number": r[2], "active": bool(r[3])}
+
+
 def area_terms(cur, town, zip_code):
     """The town's area search terms (Spec v2.15 s.13, reference.area_search_terms), as
     [{"term", "term_type"}]. Empty when the list has not been built for this town and ZIP."""
@@ -237,6 +257,7 @@ def main():
                 print("identity not confirmed, not audited: %s" % r[0])
         reg = build_registry(keep, ctx)
         attach_website_search(cur, reg)
+        attach_licence_readings(cur, reg)
         n_sweep = attach_meta_sweep(cur, reg)
         print("%d of %d firms have a record in the latest Meta place sweep" % (n_sweep, len(reg["firms"])))
         reg["query"]["area_terms"] = area_terms(cur, ctx["town"], ctx["zip"])
