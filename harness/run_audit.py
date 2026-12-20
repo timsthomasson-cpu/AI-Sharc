@@ -1501,9 +1501,29 @@ BARRING_NOTICES = ("prohibiting", "address-notice")
 POSTAL_ADDRESS = "PO Box 1622, Coppell, TX 75019"   # Spec v2.28 s.4.2 (Tim 2026-12-17)
 
 
-def _mailto_emails(html: str) -> list:
-    """Addresses in click-to-email (mailto:) links (Spec v2.28 s.4.2 item 1)."""
+def _cf_decode(hexstr: str) -> str:
+    """Decode a Cloudflare email-protection string: the first byte is the key, each next byte XOR the key."""
+    try:
+        key = int(hexstr[:2], 16)
+        return "".join(chr(int(hexstr[i:i + 2], 16) ^ key) for i in range(2, len(hexstr), 2))
+    except ValueError:
+        return ""
+
+
+def _cf_emails(html: str) -> list:
+    """Addresses shown to visitors but scrambled in the page code by Cloudflare's email protection
+    (data-cfemail="..." or /cdn-cgi/l/email-protection#...). 19 Dec 2026: Space City Mechanical's
+    admin@ address was missed. The address is published for visitors, so it counts as a click-to-email link."""
     out = []
+    for m in re.finditer(r'data-cfemail=["\']([0-9a-fA-F]+)["\']|/cdn-cgi/l/email-protection#([0-9a-fA-F]+)', html or ""):
+        addr = _cf_decode(m.group(1) or m.group(2))
+        out += [a for a in _find_emails(addr) if a not in out]
+    return out
+
+
+def _mailto_emails(html: str) -> list:
+    """Addresses in click-to-email (mailto:) links (Spec v2.28 s.4.2 item 1), including Cloudflare-protected ones."""
+    out = list(_cf_emails(html))
     for m in re.finditer(r'href=["\']\s*mailto:([^"\'?]+)', html or "", re.I):
         addr = urllib.parse.unquote(m.group(1)).strip()
         out += [a for a in _find_emails(addr) if a not in out]
@@ -2677,6 +2697,11 @@ _PARKED_TEXT = re.compile(
     r"related searches|sedo domain parking|hugedomains|dan\.com|afternic", re.I)
 
 
+_PARKED_LEAD_TEXT = re.compile(
+    r"parked domain,? buy it here|this domain is (?:actively )?listed for sale|"
+    r"no affiliation with (?:the )?prior owner|inquiries regarding domain purchase", re.I)
+
+
 _PARKING_HOSTS = ("forsale.godaddy.com", "godaddy.com/forsale", "sedo.com", "afternic.com",
                   "dan.com", "hugedomains.com", "parkingcrew.net", "bodis.com",
                   "above.com", "undeveloped.com", "atom.com", "squadhelp.com",
@@ -2697,6 +2722,10 @@ def is_parked_page(text: str, final_url: str) -> bool:
     happens to mention one phrase is not parked. From v2.27 a redirect to a
     domain-for-sale or parking host is parked whatever its length."""
     if is_parking_host(final_url):
+        return True
+    # A for-sale domain dressed up as a lead page (19 Dec 2026: motherandsonac.com and temperaturecompany.com
+    # showed "Parked domain, buy it here", an 877 number and LocalHero links): parked whatever its length.
+    if _PARKED_LEAD_TEXT.search(text or ""):
         return True
     path = urllib.parse.urlsplit(final_url or "").path.lower()
     short = len(text or "") < 1500
