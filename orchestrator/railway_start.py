@@ -228,6 +228,9 @@ if __name__ == "__main__":
     if task == "firm_lookup":
         import firm_lookup
         sys.exit(firm_lookup.main())
+    if task == "website_search_google":
+        import website_search_google
+        sys.exit(website_search_google.main())
     if task == "website_search_ai":
         import website_search_ai
         sys.exit(website_search_ai.main())
