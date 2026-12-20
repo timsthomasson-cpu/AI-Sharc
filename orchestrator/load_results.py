@@ -113,6 +113,15 @@ def main():
             # Spec v2.24 s.13: the places each audit's pages name, linked to the audit just loaded.
             import load_places
             result["places"] = load_places.load(cur, args.folder, os.path.basename(os.path.normpath(args.folder)))
+            # Spec v2.32 change 4: the phones each source showed, and the 'listings disagree' flag.
+            import load_phones
+            try:
+                cur.execute("savepoint phones")
+                result["phones"] = load_phones.load(cur, args.folder)
+                cur.execute("release savepoint phones")
+            except Exception as exc:  # noqa: BLE001 — the audits stand even if the phones cannot be kept
+                cur.execute("rollback to savepoint phones")
+                result["phones"] = {"error": str(exc)[:300]}
         if closed:
             print("closed firms: %d status set, %d queued for review" % record_closed(cur, closed))
         con.commit()
