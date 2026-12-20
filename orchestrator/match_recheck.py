@@ -20,17 +20,19 @@ sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
 
 def mentions(cur):
-    cur.execute("""select a.run_id, a.position, a.name_as_given, a.phone_as_given, a.website_as_given, a.firm_id,
-                          f.name, x.firm_id, x.status, x.rung
-                     from agent_run_firms a join agent_runs r using (run_id) join firms f on f.firm_id = a.firm_id,
-                          lateral public.match_agent_mention(a.name_as_given, a.phone_as_given, a.website_as_given, null,
-                                                             r.town_zip, split_part(r.query_id, '-', 1)) x
-                    where a.firm_id is not null""")
+    """One call per distinct (name, phone, website, area, firm), so no single statement runs long."""
+    cur.execute("""select a.name_as_given, a.phone_as_given, a.website_as_given, r.town_zip, split_part(r.query_id, '-', 1),
+                          a.firm_id, f.name, count(*), min(a.run_id)
+                     from agent_run_firms a join agent_runs r using (run_id) join firms f on f.firm_id = a.firm_id
+                    where a.firm_id is not null group by 1, 2, 3, 4, 5, 6, 7""")
     out = []
-    for run, pos, name, phone, site, cur_fid, cur_name, new_fid, status, rung in cur.fetchall():
+    for name, phone, site, tz, trade, cur_fid, cur_name, n, run in cur.fetchall():
+        cur.execute("select firm_id, status, rung from public.match_agent_mention(%s, %s, %s, null, %s, %s)",
+                    (name, phone, site, tz, trade))
+        new_fid, status, rung = cur.fetchone()
         if new_fid != cur_fid:
-            out.append({"kind": "mention", "run_id": run, "position": pos, "agent_name": name, "agent_phone": phone,
-                        "agent_website": site, "now": cur_fid, "now_name": cur_name, "would_be": new_fid,
+            out.append({"kind": "mention", "agent_name": name, "agent_phone": phone, "agent_website": site,
+                        "mentions": n, "first_run": run, "now": cur_fid, "now_name": cur_name, "would_be": new_fid,
                         "would_be_status": status, "would_be_rung": rung})
     return out
 
