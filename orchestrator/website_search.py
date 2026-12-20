@@ -391,10 +391,10 @@ def main():
                 else:
                     count["website found"] += 1
                     if f["website"]:
-                        note = "Previous website %s (%s) replaced by the website search of %s (Spec v2.30)." % (
+                        note = "Previous website %s (%s) replaced by the website search of %s (Spec v2.31)." % (
                             f["website"], f["access_reason"] or "directory or shared page", TODAY)
                     else:
-                        note = "Website found by the website search of %s (%s; Spec v2.30)." % (TODAY, res["method"])
+                        note = "Website found by the website search of %s (%s; Spec v2.31)." % (TODAY, res["method"])
             else:
                 count["no own website found"] += 1 if res["outcome"] == "no own website found" else 0
             if candidate and res["outcome"] in ("no own website found", "model said none"):
@@ -434,7 +434,7 @@ def main():
                 count["directory listing"] += 1
                 cur.execute("""update firms set firm_status = %s, last_checked_date = current_date,
                                  notes = concat_ws(' ', notes, %s::text) where firm_id = %s""",
-                            (DIRECTORY_STATUS, "Directory listing, not a firm (%s; website search of %s, Spec v2.30)."
+                            (DIRECTORY_STATUS, "Directory listing, not a firm (%s; website search of %s, Spec v2.31)."
                              % (rule, TODAY), f["firm_id"]))
             elif f["status"] == DIRECTORY_STATUS and (f["google_place_id"] or f["has_facebook"]):
                 cur.execute("update firms set firm_status = null where firm_id = %s", (f["firm_id"],))

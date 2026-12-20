@@ -49,6 +49,15 @@ def prompt_for(firm):
             "second line say in a few words how you know it is this business." % (firm["name"], town, phones))
 
 
+def home_page(url):
+    """scheme://host/ of an address; tracking tags, paths and fragments dropped."""
+    import urllib.parse
+    p = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
+    if not p.netloc:
+        return None
+    return "%s://%s/" % (p.scheme or "https", p.netloc.lower())
+
+
 def candidate_urls(text, cites):
     """Addresses from the answer's first line, then the rest of the answer, then the citations; one per host,
     directory and shared hosts dropped."""
@@ -61,7 +70,9 @@ def candidate_urls(text, cites):
     found += [c.get("url") for c in cites or [] if c.get("url")]
     out, hosts = [], set()
     for u in found:
-        u = re.sub(r"[?#].*$", "", u)   # utm tags and text fragments
+        u = home_page(u)   # the home page is read, as for Brave (Spec v2.31): a directory's deep listing page is never read
+        if not u:
+            continue
         h = D.host_of(u)
         if not h or h in hosts or D.is_directory_url(u):
             continue
