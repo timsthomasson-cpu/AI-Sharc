@@ -172,3 +172,23 @@ def test_a_shared_lead_number_does_not_prove_a_website():
 def test_loose_phone_format_is_read():
     found = [W.norm_phone(x) for x in W.LOOSE_PHONE.findall("Jeremy Horn (713) 249 - 6132, office 281.555.0101")]
     assert "7132496132" in found and "2815550101" in found
+
+
+def test_contact_link():
+    html = '<a href="/services">Services</a><a href="https://thermotexacandheat.com/contact">Contact</a>'
+    assert W.contact_link(html, "https://thermotexacandheat.com/") == "https://thermotexacandheat.com/contact"
+    assert W.contact_link('<a href="https://other.com/contact">Contact</a>', "https://thermotexacandheat.com/") is None
+
+
+def test_phone_on_the_contact_page(monkeypatch):
+    from aisharc_harness.evidence import fetchers as F
+    from aisharc_harness.rules.engine import Evidence
+    home = ('<html><head><title>ThermoTex A/C and Heating</title></head><body><h1>ThermoTex A/C and Heating</h1>'
+            '<a href="/contact">Contact</a><p>' + "Heating and cooling done right. " * 60 + '</p></body></html>')
+    contact = "<html><body>Jeremy Horn (713) 249 - 6132</body></html>"
+    ev = Evidence("website-html", "https://thermotexacandheat.com/", "2026-12-19", exact=home, accessible=True)
+    monkeypatch.setattr(F, "fetch_website", lambda url: {"initial_html": ev, "rendered": None, "text": F.html_to_text(home)})
+    monkeypatch.setattr(F, "fetch_url", lambda url: Evidence("website-html", url, "2026-12-19", exact=contact, accessible=True))
+    page = W.read_page("https://thermotexacandheat.com/", "ThermoTex A/C and Heating")
+    assert page["contact_url"] == "https://thermotexacandheat.com/contact"
+    assert W.judge(FIRM, page)[:2] == (True, "phone")
