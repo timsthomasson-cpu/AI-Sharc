@@ -110,6 +110,20 @@ def judge(firm, page, lead_phones=frozenset()):
     return False, None, "neither a phone of the firm nor its name (site name %r)" % (page.get("site_name") or "")
 
 
+def contact_link(html, base):
+    """The first link on the page whose address or text says 'contact', on the same host, as an absolute URL."""
+    import urllib.parse
+    host = D.host_of(base)
+    for m in re.finditer(r'<a\b[^>]*href=["\']([^"\'#]+)["\'][^>]*>(.*?)</a>', html or "", re.I | re.S):
+        href, label = m.group(1), re.sub(r"<[^>]+>", " ", m.group(2))
+        if "contact" not in href.lower() and "contact" not in label.lower():
+            continue
+        url = urllib.parse.urljoin(base, href)
+        if url.lower().startswith("http") and D.host_of(url) == host:
+            return url
+    return None
+
+
 def read_page(url, firm_name):
     """Read a candidate home page with the audit's website reader."""
     import run_audit as RA
@@ -135,6 +149,19 @@ def read_page(url, firm_name):
             phones += tel if isinstance(tel, list) else [tel]
     except Exception:  # noqa: BLE001 — structured data is a bonus, not a requirement
         pass
+    # The phone and town are often only on the contact page (ThermoTex, 19 Dec run): read it too, same host only.
+    contact = contact_link(html, final)
+    if contact:
+        try:
+            ev = F.fetch_url(contact)
+            if ev.accessible and ev.exact:
+                ctext = F.html_to_text(ev.exact)
+                text = text + "\n" + ctext
+                page["text"] = text
+                page["contact_url"] = contact
+                phones += list(RA.find_phones(ctext)) + list(RA.tel_link_phones(ev.exact)) + LOOSE_PHONE.findall(ctext)
+        except Exception:  # noqa: BLE001 — the contact page is a bonus
+            pass
     page["phones"] = [str(p) for p in phones]
     page["parked"] = RA.is_parked_page(text, final) or bool(
         RA.placeholder_or_empty({"home_text": text, "home_html": html}, {"name": firm_name}))
