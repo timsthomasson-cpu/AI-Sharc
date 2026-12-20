@@ -3,9 +3,9 @@
 ("yes, add the open ai search to find websites") after the Brave search of 19 Dec found 1 website in 31 firms
 while Tim found several by hand with Google and Bing.
 
-This is a TEST. It writes nothing to the database: each firm's result is printed as one line starting
+Run on its own (RUN_TASK=website_search_ai) it is the 20 Dec TEST and writes nothing to the database: each firm's result is printed as one line starting
 "AI-RESULT " followed by JSON, so the run can be compared with Brave and with Tim's sheet from the logs.
-If it works, a spec change adds it to the website search (Spec v2.30 s.website search).
+Spec v2.31 adds search_firm_ai to the website search (website_search.main) as the step after Brave.
 
 Which firms: RUN_FIRM_IDS (comma separated), or by default every firm the Brave website search has looked at
 (public.website_searches) plus Tim's hand-checked firms in TIM_FIRMS. Closed firms are skipped.
@@ -70,15 +70,45 @@ def candidate_urls(text, cites):
     return out
 
 
+def first_line_url(text):
+    """The first-line address of the answer, cleaned like candidate_urls, or None (NONE, or no address)."""
+    lines = (text or "").strip().splitlines()
+    c = candidate_urls(lines[0] if lines else "", [])
+    return c[0] if c else None
+
+
+CANDIDATE_WHY = ("not readable", "neither a phone of the firm nor its name")
+
+
+def unconfirmed_candidate(res):
+    """Spec v2.31 change 2: the first-line address that was read and could be neither confirmed nor ruled out
+    (unreadable, or readable without the firm's phone or name). Returns (url, note) or (None, None).
+    A page held by another firm is turned into a candidate by the caller."""
+    first = res.get("first_line")
+    if not first or res.get("website"):
+        return None, None
+    for t in res.get("tried") or []:
+        if t["url"] != first:
+            continue
+        why = t.get("why") or ""
+        if any(why.startswith(w) for w in CANDIDATE_WHY):
+            final = t.get("final_url") or first
+            via = "" if D.host_of(final) == D.host_of(first) else " (reached from %s)" % first
+            return final, "proposed by the OpenAI web search%s; not confirmed: %s" % (via, why)
+    return None, None
+
+
 def said_none(text):
     first = ((text or "").strip().splitlines() or [""])[0]
     return bool(re.match(r"\W*none\b", first, re.I))
 
 
-def search_firm_ai(firm, ask, read=WS.read_page, lead_phones=frozenset()):
+def search_firm_ai(firm, ask, read=None, lead_phones=frozenset()):
     """ask(prompt) -> (text, citations). Returns a result dict (no database access)."""
+    read = read or WS.read_page
     text, cites = ask(prompt_for(firm))
     cands = candidate_urls(text, cites)
+    first = first_line_url(text)
     tried = []
     for url in cands[:MAX_READ]:
         try:
@@ -89,10 +119,10 @@ def search_firm_ai(firm, ask, read=WS.read_page, lead_phones=frozenset()):
         tried.append({"url": url, "final_url": page.get("final_url"), "accepted": ok, "why": why})
         if ok:
             return {"outcome": "website found", "website": page.get("final_url") or url, "method": method,
-                    "why": why, "answer": (text or "")[:400], "candidates": cands, "tried": tried}
+                    "why": why, "answer": (text or "")[:400], "candidates": cands, "tried": tried, "first_line": first}
     return {"outcome": "model said none" if said_none(text) and not cands else "no own website found",
             "website": None, "method": None, "why": None, "answer": (text or "")[:400],
-            "candidates": cands, "tried": tried}
+            "candidates": cands, "tried": tried, "first_line": first}
 
 
 def make_ask(model):

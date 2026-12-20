@@ -57,3 +57,72 @@ def test_lead_phone_not_enough():
 def test_prompt_names_firm_town_phone():
     p = A.prompt_for(FIRM)
     assert "Commercial HVAC of Houston" in p and "Houston, Texas" in p and "(713) 555-0101" in p
+
+
+# --- Spec v2.31 --------------------------------------------------------------------------------------
+
+import website_search as W  # noqa: E402
+from aisharc_harness.rules import directories as D  # noqa: E402
+
+
+def test_v231_directory_and_dev_hosts():
+    for url in ("https://pros411.com/en/pro/system-solution-air-conditioning-and-heating-houston-tx",
+                "https://contractors.curbwaste.com/hvac/tx/harris-county/max-comfort-ac-houston/",
+                "https://ricebrothersmechanical-dev.ciwebgroup.com/", "https://staging.example.com/",
+                "https://dev.somefirm.com/", "https://somefirm-staging.wpengine.com/"):
+        assert D.is_directory_url(url), url
+    for url in ("https://ricebrothersmechanical.com/", "https://test.com/", "https://devonair.com/",
+                "https://www.preview-hvac.com/"):
+        assert not D.is_directory_url(url), url
+
+
+def test_v231_names_match_spacing_and_trailing_town():
+    assert W.names_match("Cold Harbour Heating and Air Houston", "Coldharbour Heating & Air", "Houston")
+    assert W.names_match("Cold Harbour Heating & Air Katy TX", "Coldharbour Heating & Air", "Katy")
+    assert not W.names_match("Commercial HVAC Advisors", "Commercial HVAC of Houston", "Houston")
+    assert not W.names_match("Nick's Plumbing & Air Conditioning", "Nick's Air Conditioning Services", "Houston")
+
+
+def test_v231_candidate_unreadable_or_unconfirmed():
+    def read(url, name):
+        if "maxcomfort" in url:
+            return {"url": url, "final_url": url, "readable": False}
+        return {"url": url, "final_url": "https://www.airtechofkaty.com/", "readable": True, "parked": False,
+                "text": "Katy", "site_name": "Air Tech of Katy", "phones": ["2812010545"]}
+    firm = {"name": "Max Comfort AC", "town": "Houston", "phones": ["8328167433"]}
+    res = A.search_firm_ai(firm, lambda p: ("https://maxcomfortac.com/\nsite", []), read=read)
+    url, note = A.unconfirmed_candidate(res)
+    assert url == "https://maxcomfortac.com/" and "not readable" in note
+    firm = {"name": "Absolute Comfort Air Conditioning And Heating Inc.", "town": "Houston", "phones": ["2815505640"]}
+    res = A.search_firm_ai(firm, lambda p: ("https://www.absolutecomfortair.com/\nads", []), read=read)
+    url, note = A.unconfirmed_candidate(res)
+    assert url == "https://www.airtechofkaty.com/" and "reached from" in note
+
+
+def test_v231_no_candidate_for_parked_none_or_directory():
+    def read(url, name):
+        return {"url": url, "final_url": url, "readable": True, "parked": True, "text": "", "phones": []}
+    firm = {"name": "Active AC Repair Houston", "town": "Houston", "phones": ["7135550100"]}
+    res = A.search_firm_ai(firm, lambda p: ("activeacrepairhouston.com\nx", []), read=read)
+    assert A.unconfirmed_candidate(res) == (None, None)
+    res = A.search_firm_ai(firm, lambda p: ("NONE\nnothing", [{"url": "https://pros411.com/en/pro/x"}]), read=read)
+    assert A.unconfirmed_candidate(res) == (None, None)
+
+
+def test_v231_openai_step_after_brave():
+    firm = {"name": "Rice Brothers Mechanical", "town": "Houston", "phones": ["8323560911"]}
+    brave = {"outcome": "no own website found", "website": None, "method": None, "why": None,
+             "queries": [{"q": "x", "results": 20}], "tried": [], "directory_listings": []}
+
+    def ask(p):
+        return "https://ricebrothersmechanical.com/\nphone", []
+    import website_search_ai as AI
+    orig = AI.WS.read_page
+    AI.WS.read_page = lambda url, name: {"url": url, "final_url": url, "readable": True, "parked": False,
+                                         "text": "Houston", "site_name": None, "phones": ["(832) 356-0911"]}
+    try:
+        res, cand, note = W.add_openai_step(firm, brave, ask)
+    finally:
+        AI.WS.read_page = orig
+    assert res["website"] == "https://ricebrothersmechanical.com/" and res["method"].startswith("openai web search")
+    assert res["queries"][-1]["q"] == "openai web search" and cand is None
