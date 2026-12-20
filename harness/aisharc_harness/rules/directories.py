@@ -21,7 +21,9 @@ DIRECTORY_HOSTS = (
     # Tim's check, 19 Dec 2026
     "hvacservice.io", "bizapedia.com", "centralacsystemguide.com", "ductwood.com",
     "chamberofcommerce.com", "networx.com",
-    "besthvacrepairservicesnearme.net",   # a lead page recorded as Houston AC & Heating Services' website
+    "besthvacrepairservicesnearme.net",
+    "pros411.com", "curbwaste.com",       # contractor directory pages accepted by mistake in the OpenAI test (v2.31)
+    "ciwebgroup.com",                     # web designer's development copies (Rice Brothers, v2.31)   # a lead page recorded as Houston AC & Heating Services' website
     # review, lead and directory sites
     "yelp.com", "yellowpages.com", "bbb.org", "angi.com", "angieslist.com", "homeadvisor.com",
     "thumbtack.com", "porch.com", "houzz.com", "buildzoom.com", "manta.com", "mapquest.com",
@@ -54,7 +56,17 @@ def is_directory_url(url: Optional[str]) -> bool:
     """True when the URL is on a directory or shared host (or a sub-domain of one), so it is not a firm's
     own website (Spec v2.30 change 2)."""
     host = host_of(url)
-    return bool(host) and any(host == h or host.endswith("." + h) for h in DIRECTORY_HOSTS)
+    return bool(host) and (any(host == h or host.endswith("." + h) for h in DIRECTORY_HOSTS) or is_dev_host(host))
+
+
+_DEV_LABEL = re.compile(r"^(?:dev|staging|test|preview)$|-(?:dev|staging)$")
+
+
+def is_dev_host(host: str) -> bool:
+    """A development or preview copy of a site (Spec v2.31 change 3): a host of three or more labels whose
+    first label is dev, staging, test or preview, or ends in -dev or -staging."""
+    labels = (host or "").split(".")
+    return len(labels) >= 3 and bool(_DEV_LABEL.search(labels[0]))
 
 
 TRADE_WORDS = {

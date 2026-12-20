@@ -99,15 +99,30 @@ def judge(firm, page, lead_phones=frozenset()):
     seen = {norm_phone(p) for p in page.get("phones") or []} - {None}
     if own & seen:
         return True, "phone", "shows %s" % phone_text(sorted(own & seen)[0])
-    name_ok = bool(page.get("site_name")) and norm_text(page["site_name"]) == norm_text(firm["name"])
-    text = page.get("text") or ""
     town = firm.get("town") or "Houston"
+    name_ok = names_match(page.get("site_name"), firm["name"], town)
+    text = page.get("text") or ""
     area_ok = bool(HOUSTON_ZIP.search(text)) or bool(re.search(r"\b%s\b" % re.escape(town), text, re.I))
     if name_ok and area_ok:
         return True, "name and area", "website name %r and %s named; phone not shown" % (page["site_name"], town)
     if name_ok:
         return False, None, "name matches but the page names neither %s nor a Houston-area ZIP" % town
     return False, None, "neither a phone of the firm nor its name (site name %r)" % (page.get("site_name") or "")
+
+
+def names_match(site_name, firm_name, town="Houston"):
+    """Spec v2.31 change 4 (s.6.6, website search only): the normalised names are equal once the spaces
+    between words are ignored ('Cold Harbour' = 'Coldharbour') and a trailing town (the firm's town or Houston,
+    optionally followed by TX) is dropped from the website's name."""
+    if not site_name or not firm_name:
+        return False
+    a, b = norm_text(site_name), norm_text(firm_name)
+    if a == b:
+        return True
+    towns = {norm_text(town or ""), "houston"} - {""}
+    for t in sorted(towns, key=len, reverse=True):
+        a = re.sub(r"\s+%s(?:\s+(?:tx|texas))?$" % re.escape(t), "", a)
+    return a.replace(" ", "") == b.replace(" ", "")
 
 
 def contact_link(html, base):
@@ -208,6 +223,29 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0, lead_phone
             "queries": done, "tried": tried, "directory_listings": dirs}
 
 
+def add_openai_step(firm, res, ask, lead_phones=frozenset()):
+    """Spec v2.31 change 1: after the Brave searches accept nothing, one OpenAI web search. Returns
+    (result, candidate_url, candidate_note); the result keeps Brave's queries and pages and adds the OpenAI ones."""
+    import website_search_ai as AI
+    try:
+        ai = AI.search_firm_ai(firm, ask, lead_phones=lead_phones)
+    except Exception as exc:  # noqa: BLE001 — the Brave result stands
+        res["queries"] = res["queries"] + [{"q": "openai web search", "error": str(exc)[:300]}]
+        return res, None, None
+    out = dict(res)
+    out["queries"] = res["queries"] + [{"q": "openai web search", "answer": ai.get("answer"),
+                                        "candidates": ai.get("candidates")}]
+    out["tried"] = res["tried"] + [dict(t, step="openai") for t in ai.get("tried") or []]
+    if ai.get("website"):
+        out.update(outcome="website found", website=ai["website"], method="openai web search, " + ai["method"],
+                   why=ai["why"])
+        return out, None, None
+    if ai.get("outcome") == "model said none":
+        out["outcome"] = "model said none"
+    cand, note = AI.unconfirmed_candidate(ai)
+    return out, cand, note
+
+
 def is_directory_record(firm, has_website, has_google, holders, has_facebook=False):
     """Spec v2.30 change 3. Returns 'generic name', 'shared lead number' or None. A firm with an own website,
     a Google listing or a Facebook page (Meta place or page link) is a firm (Tim 2026-12-19): with no website
@@ -298,7 +336,14 @@ def main():
     ids = [x.strip() for x in os.environ.get("RUN_FIRM_IDS", "").split(",") if x.strip()]
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
     count = {"searched": 0, "website found": 0, "no own website found": 0, "directory listing": 0,
-             "back to firm": 0, "held by another firm": 0, "merged": 0, "skipped": 0}
+             "back to firm": 0, "held by another firm": 0, "merged": 0, "skipped": 0, "unconfirmed candidate": 0}
+    ask = None
+    if os.environ.get("OPENAI_API_KEY") and os.environ.get("WEBSITE_SEARCH_OPENAI", "1") != "0":
+        import openai_shopping_query as OQ
+        import website_search_ai as AI
+        model = OQ.pick_model(dict(OQ.PROVIDERS["openai"]), "openai")
+        ask, _ = AI.make_ask(model)
+        print("OpenAI web search step on (model %s, Spec v2.31)" % model)
     with connect() as con, con.cursor() as cur:
         if not dry:
             ensure_table(cur)
@@ -315,6 +360,9 @@ def main():
             holders = phone_holders(cur, f["firm_id"], f["phones"])
             leads = {p for p, names in holders.items() if any(n != norm_text(f["name"]) for n in names)}
             res = search_firm(f, lead_phones=leads)
+            candidate = cand_note = None
+            if not res["website"] and ask:
+                res, candidate, cand_note = add_openai_step(f, res, ask, leads)
             site = res["website"]
             note = None
             if site:
@@ -323,6 +371,9 @@ def main():
                     count["held by another firm"] += 1
                     res["outcome"] = "held by another firm"
                     res["why"] = "%s is the website of %s (%s); not written" % (site, held[0], held[1])
+                    # Spec v2.31 change 2: kept as an unconfirmed candidate, and a possible duplicate for the lookup.
+                    candidate, cand_note = site, "found by the website search (%s) but on record for %s (%s): " \
+                        "possible duplicate, not confirmed as this firm's" % (res.get("method"), held[0], held[1])
                     site = None
                 elif held:
                     count["merged"] += 1
@@ -346,12 +397,17 @@ def main():
                         note = "Website found by the website search of %s (%s; Spec v2.30)." % (TODAY, res["method"])
             else:
                 count["no own website found"] += 1 if res["outcome"] == "no own website found" else 0
+            if candidate and res["outcome"] in ("no own website found", "model said none"):
+                res["outcome"] = "unconfirmed candidate"
+            if candidate:
+                count["unconfirmed candidate"] += 1
             rule = None
-            if res["outcome"] in ("no own website found", "held by another firm"):
+            if res["outcome"] in ("no own website found", "held by another firm", "unconfirmed candidate", "model said none"):
                 keeps_site = bool(f["website"]) and not D.is_directory_url(f["website"])
                 rule = is_directory_record(f, keeps_site, bool(f["google_place_id"]), holders, f["has_facebook"])
-            print("%s: %s%s%s | %d searches, %d pages read, %d directory pages"
+            print("%s: %s%s%s%s | %d searches, %d pages read, %d directory pages"
                   % (f["firm_id"], res["outcome"], (" " + res["website"]) if res["website"] else "",
+                     (" candidate " + candidate) if candidate else "",
                      (" -> DIRECTORY LISTING (%s)" % rule) if rule else "",
                      len(res["queries"]), len(res["tried"]), len(res["directory_listings"])))
             if dry:
@@ -359,8 +415,15 @@ def main():
             cur.execute("""insert into public.website_searches (firm_id, reason, outcome, website_found, method, why,
                              queries, tried, directory_listings, directory_rule)
                            values (%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s::jsonb,%s)""",
-                        (f["firm_id"], why_search, res["outcome"], res["website"], res["method"], res["why"],
+                        (f["firm_id"], why_search, res["outcome"], res["website"] or candidate, res["method"],
+                         res["why"] or cand_note,
                          json.dumps(res["queries"]), json.dumps(res["tried"]), json.dumps(res["directory_listings"]), rule))
+            if candidate and not site:
+                cur.execute("update firms set website_candidate_url = %s, website_candidate_note = %s where firm_id = %s",
+                            (candidate, "%s (website search of %s, Spec v2.31)" % (cand_note, TODAY), f["firm_id"]))
+            elif site:
+                cur.execute("update firms set website_candidate_url = null, website_candidate_note = null where firm_id = %s",
+                            (f["firm_id"],))
             if site:
                 cur.execute("""update firms set website_url = %s, verification_status = 'verified',
                                  notes = concat_ws(' ', notes, %s::text) where firm_id = %s""", (site, note, f["firm_id"]))
