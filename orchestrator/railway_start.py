@@ -19,6 +19,8 @@ With RUN_TASK=firm_lookup, it looks up agent-named firms that have no website, p
 With RUN_TASK=website_search, it searches the web (Brave) for the websites of firms that have none, or whose
 website is parked, wrong content, dead, suspended or a directory page, and marks records that are directory
 listings, not firms (orchestrator/website_search.py, Spec v2.30; RUN_FIRM_IDS limits it; DRY_RUN=1 writes nothing).
+With RUN_TASK=website_search_ai, a TEST of OpenAI's web search for the same firms (orchestrator/website_search_ai.py,
+Tim 2026-12-20): it writes nothing and prints one AI-RESULT line per firm.
 
 With RUN_TASK=outlier_followups, it asks the outlier questions (Prompt v1, Observation Design 2.11) on the
 latest OpenAI API and Meta Model API runs and stores each reply as the run's next turn in staging.api_returns
@@ -226,6 +228,9 @@ if __name__ == "__main__":
     if task == "firm_lookup":
         import firm_lookup
         sys.exit(firm_lookup.main())
+    if task == "website_search_ai":
+        import website_search_ai
+        sys.exit(website_search_ai.main())
     if task == "website_search":
         import website_search
         sys.exit(website_search.main())
