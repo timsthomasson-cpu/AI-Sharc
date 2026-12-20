@@ -231,6 +231,9 @@ if __name__ == "__main__":
     if task == "website_search_google":
         import website_search_google
         sys.exit(website_search_google.main())
+    if task == "match_recheck":
+        import match_recheck
+        sys.exit(match_recheck.main())
     if task == "website_search_ai":
         import website_search_ai
         sys.exit(website_search_ai.main())

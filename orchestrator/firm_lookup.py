@@ -79,6 +79,35 @@ def classify(firm, places):
     return "no match", None
 
 
+def holder(cur, firm, pid, site, phone, address=None):
+    """Spec v2.32 (Tim 2026-12-20: "if we cannot have a 70% confidence they are the same firm, we should not
+    merge"): the record the accepted Google listing belongs to, if any. Every record holding the listing's place
+    ID, website or phone is scored with public.match_confidence(); the best at 70% or more is returned. A record
+    that holds the website or phone but scores below 70% is a clash: not merged and not written. Returns
+    (row, clash, scores)."""
+    cur.execute("""select distinct f.firm_id from firms f left join firm_phones p on p.firm_id = f.firm_id
+                    where f.firm_id <> %s and coalesce(f.notes, '') !~ 'Merged into [a-z0-9-]+'
+                      and ((%s::text is not null and f.google_place_id = %s::text)
+                           or (%s::text is not null and f.website_url is not null
+                               and public.website_host(f.website_url) = public.website_host(%s::text))
+                           or (%s::text is not null and (public.phone_digits(f.unique_primary_phone) = public.phone_digits(%s::text)
+                                                         or p.phone = public.phone_digits(%s::text))))""",
+                (firm["firm_id"], pid, pid, site, site, phone, phone, phone))
+    cands = [r[0] for r in cur.fetchall()]
+    scores = []
+    for c in cands:
+        cur.execute("select confidence, reasons from public.match_confidence(%s, %s, %s, %s, %s, %s, %s)",
+                    (firm["name"], phone, site, pid, address, "%s, TX" % (firm.get("town") or "Houston"), c))
+        conf, why = cur.fetchone()
+        scores.append((conf or 0, c, why))
+    scores.sort(key=lambda x: (-x[0], x[1]))
+    if scores and scores[0][0] >= 70:
+        return (scores[0][1],), None, scores
+    if scores:
+        return None, "held by %s (confidence %d%%: %s)" % (scores[0][1], scores[0][0], scores[0][2]), scores
+    return None, None, scores
+
+
 def main():
     from db import connect
     key = GP.api_key()
@@ -87,7 +116,7 @@ def main():
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
-    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "no match": 0, "search failed": 0}
+    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "held by another firm": 0, "no match": 0, "search failed": 0}
     with connect() as con, con.cursor() as cur:
         cur.execute("""select distinct f.firm_id, f.name, f.address, coalesce(f.town, 'Houston')
                        from firms f join agent_run_firms m on m.firm_id = f.firm_id join agent_runs r using (run_id)
@@ -115,12 +144,11 @@ def main():
             pid, site = place.get("id"), place.get("websiteUri")
             phone = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
             host = GP.norm_website(site)
-            cur.execute("""select firm_id from firms where firm_id <> %s and (google_place_id = %s
-                             or (%s::text is not null and public.website_host(website_url) = public.website_host(%s::text))
-                             or (%s::text is not null and public.phone_digits(unique_primary_phone) = public.phone_digits(%s::text)))
-                           order by (google_place_id = %s::text) desc nulls last, firm_id limit 1""",
-                        (firm["firm_id"], pid, site, site, phone, phone, pid))
-            row = cur.fetchone()
+            row, clash, _ = holder(cur, firm, pid, site, phone, place.get("formattedAddress"))
+            if clash:
+                out["held by another firm"] += 1
+                print("%s: %s -> not merged (below 70%%, Spec v2.32), identity not confirmed" % (firm["firm_id"], clash))
+                continue
             if row:
                 cur.execute("select address from firms where firm_id = %s", (row[0],))
                 taddr = (cur.fetchone() or [None])[0]
