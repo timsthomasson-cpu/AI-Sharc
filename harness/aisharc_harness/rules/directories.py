@@ -22,7 +22,7 @@ DIRECTORY_HOSTS = (
     "hvacservice.io", "bizapedia.com", "centralacsystemguide.com", "ductwood.com",
     "chamberofcommerce.com", "networx.com",
     "besthvacrepairservicesnearme.net",
-    "pros411.com", "curbwaste.com",       # contractor directory pages accepted by mistake in the OpenAI test (v2.31)
+    "pros411.com", "curbwaste.com", "nears.me", "contractorsestimates.com",       # contractor directory pages accepted by mistake in the OpenAI test (v2.31)
     "ciwebgroup.com",                     # web designer's development copies (Rice Brothers, v2.31)   # a lead page recorded as Houston AC & Heating Services' website
     # review, lead and directory sites
     "yelp.com", "yellowpages.com", "bbb.org", "angi.com", "angieslist.com", "homeadvisor.com",

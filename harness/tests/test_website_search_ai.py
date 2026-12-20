@@ -18,9 +18,9 @@ def test_candidates_first_line_bare_domain_and_citations():
     cites = [{"url": "https://www.yelp.com/biz/x"}, {"url": "https://www.commercialhvacofhouston.com/contact?utm_source=openai"},
              {"url": "https://other-site.com/about#x"}]
     c = A.candidate_urls(text, cites)
-    assert c[0] == "https://commercialhvacofhouston.com"
+    assert c[0] == "https://commercialhvacofhouston.com/"
     assert not any("yelp" in u for u in c)
-    assert "https://other-site.com/about" in c
+    assert "https://other-site.com/" in c
     assert not any("utm_" in u for u in c)
 
 
@@ -126,3 +126,13 @@ def test_v231_openai_step_after_brave():
         AI.WS.read_page = orig
     assert res["website"] == "https://ricebrothersmechanical.com/" and res["method"].startswith("openai web search")
     assert res["queries"][-1]["q"] == "openai web search" and cand is None
+
+
+def test_v231_deep_directory_page_read_as_home_page():
+    """20 Dec run: listing pages on hvac-usa.nears.me and hvac.contractorsestimates.com showed the firm's phone and
+    were accepted. Candidates are read at their home page, and both hosts are directories."""
+    c = A.candidate_urls("https://www.firm-site.com/contact-us?utm_source=x\nok", [])
+    assert c == ["https://www.firm-site.com/"]
+    for url in ("https://hvac-usa.nears.me/hvac-contractor/united-states/texas/houston-1/x/",
+                "https://hvac.contractorsestimates.com/listing/houston-hvac-repair-company"):
+        assert D.is_directory_url(url), url
