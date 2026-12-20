@@ -159,6 +159,12 @@ def main():
                     print("%s: place %s is held by %s outside Houston (%s) -> not merged, identity not confirmed" % (firm["firm_id"], pid, row[0], taddr))
                     continue
                 target = row[0]
+                cur.execute("select coalesce(notes, '') from firms where firm_id = %s", (firm["firm_id"],))
+                if re.search(r"not the same business as %s\b" % re.escape(target), (cur.fetchone() or [""])[0]):
+                    # A merge Tim undid is never redone (2026-12-20: Spring Branch AC and Crawford And Family HVAC).
+                    out["held by another firm"] += 1
+                    print("%s: merge into %s was undone by Tim -> not merged, identity not confirmed" % (firm["firm_id"], target))
+                    continue
                 out["merged"] += 1
                 print("%s: same firm as %s (place %s) -> merged" % (firm["firm_id"], target, pid))
                 if not dry:
