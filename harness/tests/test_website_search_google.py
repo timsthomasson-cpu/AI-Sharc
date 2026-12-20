@@ -49,3 +49,29 @@ def test_directory_website_dropped_and_no_website():
 def test_name_match_needs_houston_area():
     dallas = dict(LISTING, nationalPhoneNumber="(214) 555-0100", formattedAddress="1 Elm St, Dallas, TX 75201")
     assert G.search_firm_google(FIRM, "k", lambda q, k: (True, [dallas], None))["outcome"] == "no listing found"
+
+
+# --- Spec v2.33: the Google listing website is the first step of the website search ----------------------------
+
+import website_search as W  # noqa: E402
+from aisharc_harness.rules import directories as D  # noqa: E402
+
+
+def test_v233_google_candidate_only_for_unreadable_or_unconfirmed():
+    assert W.google_candidate({"outcome": "listing website not confirmed", "listing_website": "https://x.com/",
+                               "why": "not readable"})[0] == "https://x.com/"
+    assert W.google_candidate({"outcome": "listing website not confirmed", "listing_website": "https://x.com/",
+                               "why": "parked or placeholder"}) == (None, None)
+    assert W.google_candidate({"outcome": "listing has no website"}) == (None, None)
+
+
+def test_v233_usmapid_is_a_directory():
+    assert D.is_directory_url("https://usmapid.org/details/hvac-repair-champions-ChIJKZN")
+    assert D.is_directory_url("https://usmapinformation.com/details/x")
+
+
+def test_v233_google_step_error_does_not_stop_the_search(monkeypatch):
+    import website_search_google as G2
+    monkeypatch.setattr(G2, "search_firm_google", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
+    res = W.google_step(FIRM, "k")
+    assert res["outcome"] == "error"

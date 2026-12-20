@@ -223,6 +223,29 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0, lead_phone
             "queries": done, "tried": tried, "directory_listings": dirs}
 
 
+def google_step(firm, key, lead_phones=frozenset()):
+    """Spec v2.33 (Tim 2026-12-20: "make the google listing website the first step in the website search"): find the
+    firm's Google listing (by name and town, then by phone; the listing's phone is one of the firm's, or its name
+    matches and its address is in the Houston area) and judge the listing's Website by rule (a) or (b)."""
+    import website_search_google as G
+    from aisharc_harness.evidence import google_places as GP
+    try:
+        return G.search_firm_google(firm, key, GP.text_search, lead_phones=lead_phones)
+    except Exception as exc:  # noqa: BLE001 — Brave and OpenAI still run
+        return {"outcome": "error", "why": str(exc)[:300], "queries": []}
+
+
+def google_candidate(gres):
+    """An unconfirmed candidate from the Google listing's Website (Spec v2.31 change 2 applied to v2.33): the page could
+    not be read, or shows neither the firm's phone nor its name."""
+    site = gres.get("listing_website")
+    why = gres.get("why") or ""
+    if site and gres.get("outcome") == "listing website not confirmed" and (
+            why.startswith("not readable") or why.startswith("neither a phone of the firm nor its name")):
+        return site, "the firm's Google listing gives this website; not confirmed: %s" % why
+    return None, None
+
+
 def add_openai_step(firm, res, ask, lead_phones=frozenset()):
     """Spec v2.31 change 1: after the Brave searches accept nothing, one OpenAI web search. Returns
     (result, candidate_url, candidate_note); the result keeps Brave's queries and pages and adds the OpenAI ones."""
@@ -337,6 +360,10 @@ def main():
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
     count = {"searched": 0, "website found": 0, "no own website found": 0, "directory listing": 0,
              "back to firm": 0, "held by another firm": 0, "merged": 0, "skipped": 0, "unconfirmed candidate": 0}
+    from aisharc_harness.evidence import google_places as GP
+    gkey = GP.api_key() if os.environ.get("WEBSITE_SEARCH_GOOGLE", "1") != "0" else None
+    if gkey:
+        print("Google listing website step on (Spec v2.33)")
     ask = None
     if os.environ.get("OPENAI_API_KEY") and os.environ.get("WEBSITE_SEARCH_OPENAI", "1") != "0":
         import openai_shopping_query as OQ
@@ -359,10 +386,30 @@ def main():
             count["searched"] += 1
             holders = phone_holders(cur, f["firm_id"], f["phones"])
             leads = {p for p, names in holders.items() if any(n != norm_text(f["name"]) for n in names)}
-            res = search_firm(f, lead_phones=leads)
             candidate = cand_note = None
+            gres = google_step(f, gkey, leads) if gkey else None
+            if gres and gres.get("website"):
+                # Spec v2.33: the website on the firm's Google listing, confirmed by rule (a) or (b), is the first step.
+                res = {"outcome": "website found", "website": gres["website"],
+                       "method": "Google listing website, " + (gres.get("method") or ""), "why": gres.get("why"),
+                       "queries": [{"q": "Google listing", "searches": gres.get("queries"), "listing": gres.get("listing"),
+                                    "listing_website": gres.get("listing_website")}],
+                       "tried": [], "directory_listings": []}
+            else:
+                res = search_firm(f, lead_phones=leads)
+                if gres:
+                    res["queries"] = [{"q": "Google listing", "searches": gres.get("queries"), "listing": gres.get("listing"),
+                                       "listing_website": gres.get("listing_website"), "outcome": gres.get("outcome"),
+                                       "why": gres.get("why")}] + res["queries"]
+                    candidate, cand_note = google_candidate(gres)
+            if gres and gres.get("listing") and gres["listing"].get("matched_on") == "phone" and not dry:
+                # The listing is the firm's by phone (the audit's own rule): keep its place ID if none is recorded.
+                cur.execute("update firms set google_place_id = %s where firm_id = %s and google_place_id is null",
+                            (gres["listing"]["place_id"], f["firm_id"]))
             if not res["website"] and ask:
-                res, candidate, cand_note = add_openai_step(f, res, ask, leads)
+                res, ai_cand, ai_note = add_openai_step(f, res, ask, leads)
+                if not candidate:
+                    candidate, cand_note = ai_cand, ai_note
             site = res["website"]
             note = None
             if site:
