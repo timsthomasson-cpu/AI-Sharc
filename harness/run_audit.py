@@ -2416,6 +2416,15 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         lic_type = "Electrical Contractor" if licence_no.startswith("TECL") \
             else "A/C Contractor"
         reg = F.tdlr_lookup(licence_no, lic_type, run_date)
+        prev = firm.get("licence_reading") or {}
+        if not reg.get("accessible", True) and prev.get("number") and \
+                norm_licence(prev["number"]) == norm_licence(licence_no):
+            # Spec v2.33 amendment (Tim 2026-12-20): the register is unavailable, so the
+            # last real reading of the same licence (within 30 days) is used instead.
+            reg = {"accessible": True, "active": bool(prev.get("active")),
+                   "previous_reading": prev.get("date"), "reason": reg.get("reason", ""),
+                   "note": "previous reading of %s; register unavailable: %s"
+                   % (prev.get("date"), reg.get("reason", ""))}
         licence_ev["register"] = reg
         notes.append("TDLR %s %s: accessible=%s active=%s (%s)"
                      % (lic_type, licence_no, reg.get("accessible"),

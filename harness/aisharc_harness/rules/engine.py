@@ -1036,12 +1036,24 @@ def check_c31_licence(ev: Dict[str, Any], defs: Definitions) -> Row:
                      "website or listings.", defs)
     reg = lic.get("register") or {}
     if not reg.get("accessible", True):
-        return _item("C3.1", NOT_ACCESSIBLE,
-                     "Licence %s published but the register could not be read: %s"
-                     % (lic.get("number", ""), reg.get("reason", "")),
-                     defs, human_review=True,
-                     review_reason="Licence published but not verified against "
-                     "the register.")
+        # Spec v2.33 amendment (Tim 2026-12-20): AI Sharc's inability to read a reference
+        # register never lowers a firm's grade. With no previous reading of the same licence
+        # in the last 30 days, the published licence is recorded as not verified, not deducted.
+        return _item("C3.1", PASS_WITH_WARNING,
+                     "Licence %s published; the register could not be read (%s) and there is no "
+                     "reading from the last 30 days, so it is not verified and not deducted."
+                     % (lic.get("number", ""), reg.get("reason", "")), defs)
+    if reg.get("previous_reading"):
+        prev = reg["previous_reading"]
+        if reg.get("active"):
+            return _item("C3.1", PASS,
+                         "Licence %s active in the register at its last reading on %s (register "
+                         "unavailable on this audit: %s)." % (lic.get("number", ""), prev,
+                                                             reg.get("reason", "")), defs)
+        return _item("C3.1", MISSING,
+                     "Licence %s not shown active in the register at its last reading on %s "
+                     "(register unavailable on this audit: %s)." % (lic.get("number", ""), prev,
+                                                                   reg.get("reason", "")), defs)
     if not reg.get("active"):
         return _item("C3.1", MISSING,
                      "Licence %s published but the register does not show it "
