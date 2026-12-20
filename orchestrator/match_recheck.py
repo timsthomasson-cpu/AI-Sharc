@@ -2,7 +2,7 @@
 """Spec v2.32 change 5: one-time re-check of phone-matched agent mentions and Google-lookup merges under the
 shared-phone rules (RUN_TASK=match_recheck). Tim 2026-12-20: "show me the list" -- this writes NOTHING.
 
-1. Mentions: every agent mention linked by a phone rung is matched again with match_agent_mention() (v2.32);
+1. Mentions: every linked agent mention is matched again with match_agent_mention() (v2.32);
    those that would now go elsewhere, or stay unlinked, are listed.
 2. Merges: every record merged by the Google lookup ('Merged into X by the Google lookup') is looked up again
    (Places text search, firm_lookup.classify) and judged by firm_lookup.holder() (v2.32): same Google place ID
@@ -25,7 +25,7 @@ def mentions(cur):
                      from agent_run_firms a join agent_runs r using (run_id) join firms f on f.firm_id = a.firm_id,
                           lateral public.match_agent_mention(a.name_as_given, a.phone_as_given, a.website_as_given, null,
                                                              r.town_zip, split_part(r.query_id, '-', 1)) x
-                    where a.match_rung like 'phone%'""")
+                    where a.firm_id is not null""")
     out = []
     for run, pos, name, phone, site, cur_fid, cur_name, new_fid, status, rung in cur.fetchall():
         if new_fid != cur_fid:
@@ -59,14 +59,16 @@ def merges(cur, key):
         phone = place.get("nationalPhoneNumber") or place.get("internationalPhoneNumber")
         cur.execute("select google_place_id from firms where firm_id = %s", (tgt,))
         tgt_pid = (cur.fetchone() or [None])[0]
-        row, clash = FL.holder(cur, firm, pid, site, phone)
+        row, clash, scores = FL.holder(cur, firm, pid, site, phone, place.get("formattedAddress"))
+        tgt_score = next(("%d%% (%s)" % (c, w) for c, f2, w in scores if f2 == tgt), None)
         if row and row[0] == tgt:
-            how = "same Google place ID" if tgt_pid == pid else "same name and website or unshared phone"
-            verdict = "stands (%s)" % how
+            verdict = "stands: %s" % tgt_score
         elif row:
-            verdict = "would merge into %s instead" % row[0]
+            verdict = "would merge into %s instead; current target %s" % (row[0], tgt_score)
         else:
             verdict = "would NOT merge: %s" % (clash or "no record holds the listing's place, website or phone")
+            if tgt_score:
+                verdict += "; current target %s" % tgt_score
         out.append({"kind": "merge", "firm_id": fid, "name": name, "now": tgt, "now_name": tgt_name,
                     "verdict": verdict, "listing_website": site})
     return out
