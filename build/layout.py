@@ -15,7 +15,7 @@ BASE = "https://aisharc.com"
 # Flow host (Railway): the dynamic Get-Audited flow lives here; Pages serves the shell.
 FLOW_ORIGIN = os.environ.get("FLOW_ORIGIN", "https://app.aisharc.com")
 
-FIN = ('<svg class="fin" width="26" height="20" viewBox="-14 -48 132 102" aria-hidden="true">'
+FIN = ('<svg class="fin" width="36" height="28" viewBox="-14 -48 132 102" aria-hidden="true">'
        '<path d="M 6 44 Q 50 -20 105 -34 Q 80 16 96 44 Z" fill="#00D4C8"/></svg>')
 
 NAV = [
