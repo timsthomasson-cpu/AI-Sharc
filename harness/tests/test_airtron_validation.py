@@ -66,7 +66,9 @@ EVIDENCE_BACKED_SUGGESTIONS = {
 }
 
 
-AIRTRON_EXPECTED = {"grade": "C", "points": 37, "high": 20, "passed": 11}  # Spec v2.29 (C1.2 is S18)
+# Spec v2.35: 37 points earned; the 25 Oct evidence leaves more than 25 points unchecked on AI Sharc's
+# side, so the audit is unverified (UNCHECKED-OVER-25); 37 scaled is 53. Spec v2.29: C 37.
+AIRTRON_EXPECTED = {"grade": "", "points": 53, "high": 20, "passed": 11}
 
 
 def airtron_evidence() -> dict:
@@ -194,9 +196,11 @@ def main() -> None:
     print("   v2.14 composition scores G1 and G6.1-G6.3 as Items, adds")
     print("   C1.4, C3.3, C4.5, C4.6, and 4 Machine Readability Items with")
     print("   no 25 Oct evidence. The v1.6 record stands as historical only.)")
-    assert result.spec_version == "2.29"
+    assert result.spec_version == "2.35"
     assert len(result.rows) == 57
     assert result.grade == AIRTRON_EXPECTED["grade"], result.as_dict()
+    assert result.unverified and result.unverified_reason == "UNCHECKED-OVER-25"
+    assert result.points_earned == 37
     assert result.total_points == AIRTRON_EXPECTED["points"], result.total_points
     assert result.high_issues == AIRTRON_EXPECTED["high"], result.high_issues
     assert result.passed_items == AIRTRON_EXPECTED["passed"], result.passed_items

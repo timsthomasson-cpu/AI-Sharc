@@ -282,7 +282,7 @@ class TestAllocation(unittest.TestCase):
         self.assertEqual(r.grade, "A")
         self.assertEqual(r.passed_items, 31)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.29")
+        self.assertEqual(r.spec_version, "2.35")
         self.assertEqual(r.flags, [])
 
 
@@ -295,7 +295,7 @@ class TestBands(unittest.TestCase):
 
     def test_band_edges_via_engine(self):
         # No area cap under v2.25, so C2.1 may fail here.
-        base = ["C2.1", "C2.6", "C6.2", "C4.2", "C1.1"]             # 16+8+8+7+1 = 40 lost
+        base = ["C2.1", "C2.6", "C6.2", "C4.2", "C7.4"]             # 16+8+8+7+1 = 40 lost (C1.1 is an AI Sharc-side gap from v2.35)
         r = score_with_failures(base)
         self.assertEqual((r.total_points, r.grade), (60, "A"))
         r = score_with_failures(base + ["C4.3"])                    # 41 lost

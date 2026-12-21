@@ -22,7 +22,8 @@ from aisharc_harness.rules.engine import score_audit, load_audit_definitions  # 
 
 defs = load_audit_definitions()
 
-EXPECTED = {"grade": "B", "points": 53, "high": 11, "passed": 20,
+# Spec v2.35: 53 points earned of 98 checked (G6.3 not read on AI Sharc's side) -> 54.
+EXPECTED = {"grade": "B", "points": 54, "high": 11, "passed": 20,
             "category_scores": {"Reputation": 9, "Area Coverage": 21,
                                 "Credentials and Trust": 6,
                                 "Pricing and Warranty": 3,
@@ -95,7 +96,7 @@ def run():
 
 def test_dummy_v214():
     r1, r2 = run()
-    assert r1.spec_version == "2.29"
+    assert r1.spec_version == "2.35"
     assert json.dumps(r1.as_dict(), sort_keys=True) == json.dumps(r2.as_dict(), sort_keys=True)
     assert r1.grade == EXPECTED["grade"] and r1.total_points == EXPECTED["points"], (r1.grade, r1.total_points)
     assert r1.high_issues == EXPECTED["high"] and r1.passed_items == EXPECTED["passed"]
