@@ -335,6 +335,41 @@ def _is_proxy_tunnel_error(text: str) -> bool:
         or "tunnel connection failed" in low
 
 
+# Spec v2.27 s.4.1.1 (harness fix approved by Tim 2026-12-20): a page that
+# sends visitors to another address after a pause (a meta refresh with a
+# delay, or a script that sets the location inside a timer). The first read
+# sees the old page; the audit waits for the move and reads where it ends up.
+_META_REFRESH_RE = re.compile(
+    r"<meta[^>]+http-equiv\s*=\s*[\"']?refresh[\"']?[^>]*content\s*=\s*[\"']?\s*(\d+(?:\.\d+)?)\s*[;,]\s*url\s*=",
+    re.I)
+_META_REFRESH_RE2 = re.compile(
+    r"<meta[^>]+content\s*=\s*[\"']?\s*(\d+(?:\.\d+)?)\s*[;,]\s*url\s*=[^>]*http-equiv\s*=\s*[\"']?refresh",
+    re.I)
+_JS_LOCATION_RE = re.compile(
+    r"(?:window\.|document\.|top\.|self\.)?location(?:\.href)?\s*=\s*[\"'`]?\s*(?:https?:)?//"
+    r"|location\.(?:replace|assign)\s*\(\s*[\"'`]\s*(?:https?:)?//", re.I)
+_TIMER_RE = re.compile(r"set(?:Timeout|Interval)\s*\((?P<body>.{0,600}?)\s*,\s*(?P<ms>\d{2,6})\s*\)", re.I | re.S)
+MAX_REDIRECT_WAIT_S = 15
+
+
+def pending_redirect_delay(html: Optional[str]) -> Optional[float]:
+    """Seconds after which the page moves visitors to another address, or
+    None when it does not. A meta refresh gives its own delay; a script that
+    sets the location inside a timer gives the timer's delay; a script that
+    sets it at once counts as 0. Delays over MAX_REDIRECT_WAIT_S are capped."""
+    if not html:
+        return None
+    m = _META_REFRESH_RE.search(html) or _META_REFRESH_RE2.search(html)
+    if m:
+        return min(float(m.group(1)), MAX_REDIRECT_WAIT_S)
+    for t in _TIMER_RE.finditer(html):
+        if _JS_LOCATION_RE.search(t.group("body")):
+            return min(int(t.group("ms")) / 1000.0, MAX_REDIRECT_WAIT_S)
+    if _JS_LOCATION_RE.search(html):
+        return 0.0
+    return None
+
+
 def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
                    settle_ms: int = 2000) -> Evidence:
     """Render a page in a headless browser and return the rendered HTML.
@@ -371,6 +406,18 @@ def fetch_rendered(url: str, timeout: int = TIMEOUT_S,
                           wait_until="domcontentloaded")
                 page.wait_for_timeout(settle_ms)
                 body = page.content()
+                # A page that moves after a pause: wait for the move (up to
+                # MAX_REDIRECT_WAIT_S) and read the page it reaches.
+                delay = pending_redirect_delay(body)
+                start_url = getattr(page, "url", None) or url
+                if delay is not None:
+                    try:
+                        page.wait_for_url(lambda u: u != start_url,
+                                          timeout=int((delay + 3) * 1000))
+                        page.wait_for_timeout(1000)
+                        body = page.content()
+                    except Exception:  # noqa: BLE001 — no move: keep the page
+                        pass
                 # Spec v2.27 s.4.1.1: record where the page ended up, so a
                 # JavaScript redirect to another site (an expired domain, a
                 # domain-for-sale page) is seen.
@@ -447,7 +494,8 @@ def fetch_website(url: str) -> Dict[str, Any]:
     rendered: Optional[Evidence] = None
     rendered_not_attempted = False
     rendered_not_needed = False
-    if initial_ok and initial_body:
+    moves = pending_redirect_delay(initial.exact) if initial_ok else None
+    if initial_ok and initial_body and moves is None:
         rendered_not_attempted = True
         rendered_not_needed = True
     else:
@@ -464,6 +512,11 @@ def fetch_website(url: str) -> Dict[str, Any]:
     # rendered read did not provide text.
     text = initial_text if initial_body else None
     if text is None and rendered_ok and rendered and rendered.exact:
+        text = html_to_text(rendered.exact)
+    # The page moved after a pause to another address: what the visitor ends
+    # up reading is the rendered page, not the page they started on.
+    if moves is not None and rendered_ok and rendered and rendered.exact \
+            and (rendered.source_url or url) != (initial.source_url or url):
         text = html_to_text(rendered.exact)
     return {
         "initial_html": initial,
