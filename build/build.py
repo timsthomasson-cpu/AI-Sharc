@@ -42,6 +42,23 @@ PAGES = [
      cl.contact_body),
 ]
 
+def _fix_digest_links(out_dir):
+    """Digest pages live one level down: prefix every link to a root-level page
+    with ../, leave same-folder article links alone, and fix asset paths."""
+    d = os.path.join(out_dir, "digest")
+    root_pages = [f for f in os.listdir(out_dir) if f.endswith(".html")]
+    for name in os.listdir(d):
+        if not name.endswith(".html"):
+            continue
+        p = os.path.join(d, name)
+        html = open(p).read()
+        for link in root_pages:
+            html = html.replace(f'href="{link}"', f'href="../{link}"')
+        html = html.replace('href="digest/index.html"', 'href="../digest/index.html"')
+        html = html.replace('href="assets/', 'href="../assets/')
+        html = html.replace('src="assets/', 'src="../assets/')
+        open(p, "w").write(html)
+
 def main():
     out_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
     os.makedirs(out_dir, exist_ok=True)
@@ -74,6 +91,7 @@ def main():
     os.makedirs(samples_dst, exist_ok=True)
     for f in os.listdir(samples_src):
         shutil.copy2(os.path.join(samples_src, f), os.path.join(samples_dst, f))
+    _fix_digest_links(out_dir)
     # sitemap
     urls = []
     for slug, title, desc, body in PAGES:
