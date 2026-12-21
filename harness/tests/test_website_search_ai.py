@@ -37,12 +37,12 @@ def test_none_answer():
 def test_accepts_only_on_judge():
     def read(url, name):
         good = "commercialhvacofhouston" in url
-        return {"url": url, "final_url": url, "readable": True, "parked": False, "text": "Houston",
+        return {"url": url, "final_url": url, "readable": True, "parked": False, "text": "Commercial HVAC of Houston",
                 "site_name": None, "phones": ["(713) 555-0101"] if good else []}
     ask = lambda p: ("https://wrong-hvac.com\n", [{"url": "https://www.commercialhvacofhouston.com/"}])
     res = A.search_firm_ai(FIRM, ask, read=read)
     assert res["outcome"] == "website found"
-    assert "commercialhvacofhouston" in res["website"] and res["method"] == "phone"
+    assert "commercialhvacofhouston" in res["website"] and res["method"] == "phone and name"
     assert res["tried"][0]["accepted"] is False
 
 
@@ -119,7 +119,7 @@ def test_v231_openai_step_after_brave():
     import website_search_ai as AI
     orig = AI.WS.read_page
     AI.WS.read_page = lambda url, name: {"url": url, "final_url": url, "readable": True, "parked": False,
-                                         "text": "Houston", "site_name": None, "phones": ["(832) 356-0911"]}
+                                         "text": "Rice Brothers Mechanical, Houston", "site_name": None, "phones": ["(832) 356-0911"]}
     try:
         res, cand, note = W.add_openai_step(firm, brave, ask)
     finally:

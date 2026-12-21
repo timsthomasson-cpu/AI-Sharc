@@ -240,6 +240,9 @@ if __name__ == "__main__":
     if task == "website_search":
         import website_search
         sys.exit(website_search.main())
+    if task == "website_recheck":
+        import website_search
+        sys.exit(website_search.recheck_main())
     if task == "outlier_followups":
         import outlier_followups
         sys.exit(outlier_followups.main())
