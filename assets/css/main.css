@@ -109,17 +109,19 @@ details .a{padding:0 18px 16px;color:#43566b;}
 .card.quote .src{font-size:.85rem;color:#5a6b7c;margin:0}
 
 /* --- homepage: light editorial hero (Design B + stat band) --- */
-.hero-light{display:grid;grid-template-columns:1.08fr .92fr;gap:56px;align-items:center;padding:72px 0 64px}
+.hero-light{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:.95fr 1.25fr;gap:40px;align-items:center;padding:64px 24px 56px}
 .hero-light .eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:.78rem;color:#0a8f86;font-weight:500;margin:0 0 18px}
 .hero-light h1{font-weight:800;font-size:3.3rem;line-height:1.07;color:#0f2a42;margin:0 0 22px;max-width:18ch}
 .hero-light .hl{background:linear-gradient(transparent 62%, #A8F3EE 62%)}
 .hero-light .lead{font-size:1.13rem;line-height:1.66;color:#4a5a68;max-width:52ch;margin:0 0 30px}
-.hero-light .btn-ghost-dark{color:#0f2a42;border-color:#c3ced8;margin-left:10px}
+.hero-light .btn-ghost-dark{color:#0f2a42;border-color:#c3ced8}
 .hero-light-img{position:relative}
-.hero-light-img .img-backdrop{position:absolute;inset:18px -18px -18px 18px;background:#E6FAF8;border-radius:14px}
+.hero-light-img .img-frame{position:relative;padding:0 16px 16px 0}
+.hero-light-img .img-backdrop{position:absolute;top:16px;left:16px;right:0;bottom:0;background:#E6FAF8;border-radius:14px}
 .hero-light-img img{position:relative;width:100%;border-radius:14px;box-shadow:0 24px 48px rgba(15,42,66,.14);display:block}
-.hero-light-img .note{position:relative;font-size:.78rem;color:#8092a3;margin:8px 0 0}
-@media (max-width:840px){.hero-light{grid-template-columns:1fr;gap:34px;padding:44px 0 40px}.hero-light h1{font-size:2.1rem}.hero-light .btn-ghost-dark{margin:10px 0 0}}
+.hero-light-img .note{font-size:.78rem;color:#8092a3;margin:10px 0 0}
+.hero-light .cta-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+@media (max-width:840px){.hero-light{grid-template-columns:1fr;gap:30px;padding:40px 0 36px}.hero-light h1{font-size:2.1rem}}
 
 /* --- stat band (dark, big teal numbers) --- */
 .statband{background:#0f2a42;color:#cfe0ee;padding:56px 0 60px}
