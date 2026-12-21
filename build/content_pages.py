@@ -24,7 +24,7 @@ def _hero(h1, lead, ctas):
 CTA_GET = '<a class="btn btn-teal" href="{FLOW_ORIGIN}/get-audited">Get your free Report Card</a>'
 
 # ---------------------------------------------------------------- home
-home_body = _sec("", f'''<div class="hero-light">
+home_body = f'''<section><div class="hero-light">
 <div class="hero-light-copy">
 <p class="eyebrow">AI Shopping Health Audit</p>
 <h1>Is your store ready for the <span class="hl">machines that shop?</span></h1>
@@ -32,14 +32,14 @@ home_body = _sec("", f'''<div class="hero-light">
 assistants &mdash; can <strong>find</strong>, <strong>read</strong> and <strong>trust</strong> your
 business website. You get an A&ndash;F Report Card with every finding sourced, and a plain-English
 fix list. Built for home-trade contractors; the Preliminary card is free, always.</p>
-<p>{CTA_GET} <a class="btn btn-ghost-dark" href="sample-cards.html">See a sample Report Card</a></p>
+<div class="cta-row">{CTA_GET} <a class="btn btn-ghost-dark" href="sample-cards.html">See a sample Report Card</a></div>
 </div>
 <div class="hero-light-img">
-<div class="img-backdrop"></div>
-<img src="assets/img/home-hero.jpg" alt="A contractor sees which HVAC companies an AI assistant recommends for his service area">
+<div class="img-frame"><div class="img-backdrop"></div>
+<img src="assets/img/home-hero.jpg" alt="A contractor sees which HVAC companies an AI assistant recommends for his service area"></div>
 <p class="note">Example image.</p>
 </div>
-</div>''')
+</div></section>''')
 home_body += '''<section class="statband"><div class="wrap">
 <h2>This is what your customers are already doing</h2>
 <p class="statband-lead">Every number carries its source. Full articles in <a href="digest/index.html">The Digest</a>.</p>
