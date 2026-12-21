@@ -86,8 +86,8 @@ def page(**kw):
 
 
 def test_phone_match_accepted():
-    ok, method, _ = W.judge(FIRM, page(phones=["(713) 249 - 6132", "713-249-6132"]))
-    assert ok and method == "phone"
+    ok, method, _ = W.judge(FIRM, page(phones=["(713) 249 - 6132", "713-249-6132"], text="ThermoTex A/C and Heating"))
+    assert ok and method == "phone and name"
 
 
 def test_name_and_area_accepted_only_with_both():
@@ -117,11 +117,11 @@ def test_search_firm_stops_at_first_accepted_and_lists_directories():
 
     def read(url, name):
         assert url == "https://thermotexacandheat.com/"
-        return page(url=url, final_url=url, phones=["(713) 249-6132"])
+        return page(url=url, final_url=url, phones=["(713) 249-6132"], site_name="ThermoTex A/C and Heating")
 
     res = W.search_firm(FIRM, search=search, read=read, pause=0)
     assert res["outcome"] == "website found" and res["website"] == "https://thermotexacandheat.com/"
-    assert res["method"] == "phone" and len(calls) == 1
+    assert res["method"] == "phone and name" and len(calls) == 1
     assert res["directory_listings"][0]["url"].startswith("https://hvacservice.io/")
 
 
@@ -152,7 +152,7 @@ def test_read_page_with_the_website_reader(monkeypatch):
                                                           "text": F.html_to_text(html)})
     page = W.read_page("https://thermotexacandheat.com/", "ThermoTex A/C and Heating")
     assert page["readable"] and not page["parked"]
-    assert W.judge(FIRM, page)[:2] == (True, "phone")
+    assert W.judge(FIRM, page)[:2] == (True, "phone and name")
 
 
 def test_a_page_that_raises_is_not_readable():
@@ -164,7 +164,7 @@ def test_a_page_that_raises_is_not_readable():
 
 def test_a_shared_lead_number_does_not_prove_a_website():
     firm = {"name": "AC Repair TX", "phones": ["8323044489"], "town": "Houston"}
-    p = page(final_url="https://carpetcleaning-seabrooktx.com/", phones=["(832) 304-4489"])
+    p = page(final_url="https://carpetcleaning-seabrooktx.com/", phones=["(832) 304-4489"], text="AC Repair TX")
     assert W.judge(firm, p)[0]
     assert not W.judge(firm, p, lead_phones={"8323044489"})[0]
 
@@ -191,4 +191,23 @@ def test_phone_on_the_contact_page(monkeypatch):
     monkeypatch.setattr(F, "fetch_url", lambda url: Evidence("website-html", url, "2026-12-19", exact=contact, accessible=True))
     page = W.read_page("https://thermotexacandheat.com/", "ThermoTex A/C and Heating")
     assert page["contact_url"] == "https://thermotexacandheat.com/contact"
-    assert W.judge(FIRM, page)[:2] == (True, "phone")
+    assert W.judge(FIRM, page)[:2] == (True, "phone and name")
+
+
+def test_v233_phone_without_the_name_is_not_enough():
+    firm = {"name": "Dr. Mechanical", "phones": ["7133435355"], "town": "Houston"}
+    p = page(final_url="https://caremanairsystems.com/", site_name="Careman Air Systems", phones=["(713) 343-5355"],
+             text="Careman Air Systems - AC repair in Houston TX 77074")
+    ok, how, why = W.judge(firm, p)
+    assert not ok and "not the firm's name" in why
+    foster = {"name": "Foster AC and Heating", "phones": ["2816093239"], "town": "Houston"}
+    assert not W.judge(foster, page(site_name="Master HVAC Solutions", phones=["(281) 609-3239"],
+                                    text="Master HVAC Solutions Copperfield Place TX"))[0]
+
+
+def test_v233_name_on_page_variants():
+    assert W.name_on_page("3 Echo 1 LLC", None, "Welcome to 3Echo1 heating and air")
+    assert W.name_on_page("Space City Air Solutions", "Space City Air Solutions | Houston", "")
+    assert W.name_on_page("Cypress Comfort Systems", None, "Cypress Comfort - AC repair")
+    assert not W.name_on_page("Houston AC Repair", None, "AC repair in Houston by Smith Mechanical")
+    assert W.name_on_page("Houston AC Repair", None, "Houston AC Repair - call us")

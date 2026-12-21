@@ -97,9 +97,15 @@ def judge(firm, page, lead_phones=frozenset()):
     # show that a page is this firm's website (19 Dec run: a carpet-cleaning lead page showed AC Repair TX's number).
     own = ({norm_phone(p) for p in firm["phones"]} - {None}) - set(lead_phones)
     seen = {norm_phone(p) for p in page.get("phones") or []} - {None}
-    if own & seen:
-        return True, "phone", "shows %s" % phone_text(sorted(own & seen)[0])
     town = firm.get("town") or "Houston"
+    if own & seen:
+        # Spec v2.33 amendment (Tim 2026-12-21): a phone match alone is not enough; the page must also show the
+        # firm's name (21 Dec: a medical billing site, Careman Air Systems and Master HVAC Solutions showed the
+        # phone of firms with other names).
+        if name_on_page(firm["name"], page.get("site_name"), page.get("text"), town):
+            return True, "phone and name", "shows %s and the firm's name" % phone_text(sorted(own & seen)[0])
+        return False, None, "shows %s but not the firm's name (site name %r)" % (
+            phone_text(sorted(own & seen)[0]), page.get("site_name") or "")
     name_ok = names_match(page.get("site_name"), firm["name"], town)
     text = page.get("text") or ""
     area_ok = bool(HOUSTON_ZIP.search(text)) or bool(re.search(r"\b%s\b" % re.escape(town), text, re.I))
@@ -108,6 +114,31 @@ def judge(firm, page, lead_phones=frozenset()):
     if name_ok:
         return False, None, "name matches but the page names neither %s nor a Houston-area ZIP" % town
     return False, None, "neither a phone of the firm nor its name (site name %r)" % (page.get("site_name") or "")
+
+
+NAME_STOP = {
+    "ac", "a", "c", "air", "conditioning", "conditioner", "heating", "heat", "cooling", "cool", "hvac", "and",
+    "repair", "repairs", "service", "services", "plumbing", "electric", "electrical", "mechanical", "company", "co",
+    "inc", "llc", "corp", "ltd", "systems", "system", "the", "of", "pro", "pros", "expert", "experts", "home",
+    "installation", "installations", "refrigeration", "duct", "contractor", "contractors", "solutions", "comfort",
+    "climate", "group", "tx", "texas", "houston", "near", "me", "residential", "commercial"}
+
+
+def name_on_page(firm_name, site_name, text, town="Houston"):
+    """Spec v2.33 amendment (21 Dec): does the page show the firm's name? Yes when the website's name matches
+    (names_match), when every distinctive word of the firm's name (3+ letters, not a trade, legal or place word)
+    is on the page, or, for a name with no distinctive word, when the whole name is on the page. Spaces are
+    ignored ('3 Echo 1' = '3echo1')."""
+    if names_match(site_name, firm_name, town):
+        return True
+    page = norm_text(" ".join([site_name or "", (text or "")[:20000]]))
+    flat = page.replace(" ", "")
+    words = [w for w in norm_text(firm_name).split() if w not in NAME_STOP and w != norm_text(town or "")]
+    key = [w for w in words if len(w) >= 3]
+    if key:
+        return all(re.search(r"\b%s\b" % re.escape(w), page) or w in flat for w in key)
+    whole = norm_text(firm_name).replace(" ", "")
+    return bool(whole) and whole in flat
 
 
 def names_match(site_name, firm_name, town="Houston"):
@@ -493,3 +524,29 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def recheck_main():
+    """RUN_TASK=website_recheck (writes nothing): read again every website the search accepted since SINCE
+    (default 2026-12-20) and judge it by the current rule; prints RECHECK lines."""
+    from db import connect
+    since = os.environ.get("SINCE", "2026-12-20")
+    with connect() as con, con.cursor() as cur:
+        cur.execute("""select distinct on (w.firm_id) w.firm_id, w.website_found, w.method from website_searches w
+                        where w.outcome = 'website found' and w.searched_at >= %s order by w.firm_id, w.searched_at desc""", (since,))
+        rows = cur.fetchall()
+        ids = [r[0] for r in rows]
+        firms = {f["firm_id"]: f for f in load_firms(cur, ids, "%")}
+        keep = drop = 0
+        for fid, url, method in rows:
+            f = firms.get(fid)
+            if not f:
+                print("RECHECK %s: firm not loaded" % fid)
+                continue
+            page = read_page(url, f["name"])
+            ok, how, why = judge(f, page)
+            keep += ok
+            drop += not ok
+            print("RECHECK %s | %s | was %s | now %s | %s" % (fid, url, method, "ACCEPT " + (how or "") if ok else "REJECT", why))
+        print("done: %d still accepted, %d rejected" % (keep, drop))
+    return 0
