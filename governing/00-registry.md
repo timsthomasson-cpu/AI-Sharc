@@ -6,13 +6,13 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.29 release, 2026-12-17)
+## Live revisions (as of the v2.34 document release, 2026-12-21)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.29 (2026-12-17) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.29.md |
-| Definition of Terms | Rev 8.7 (2026-12-01) | Governing (words only) | Internal | definition-of-terms-rev8.7.md (text copy of .xlsx) |
-| Licensed Home Trade Field Mapping (internal) | Rev 18 (2026-12-01) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev18.md (text copy of .xlsx) |
+| AI Sharc Audit Specification | v2.34 (2026-12-21) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.34.md |
+| Definition of Terms | Rev 8.8 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.8.md (text copy of .xlsx) |
+| Licensed Home Trade Field Mapping (internal) | Rev 19 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev19.md (text copy of .xlsx) |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
 | Shopping Query Prompt | v1, document revision 4 (2026-12-01) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
@@ -20,8 +20,8 @@
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
 | Buying Pattern Trade Groups | Rev 1 (2026-11-05) | Reference | Internal | buying-pattern-trade-groups-rev1.md (text copy of .xlsx) |
 | Shopping Agent Observation Design | Rev 19 (2026-11-28) | Working procedure, not governing | Internal only | observation-design-rev19.md |
-| Preliminary Report Card — dummy data | Rev 3 (2026-12-01) | Output example | Firm-facing format | PDF in the repo only |
-| Final Report Card — dummy data | Rev 3 (2026-12-01) | Output example | Firm-facing format | PDF in the repo only |
+| Preliminary Report Card — dummy data | Rev 4 (2026-12-21) | Output example | Firm-facing format | PDF in the repo only |
+| Final Report Card — dummy data | Rev 4 (2026-12-21) | Output example | Firm-facing format | PDF in the repo only |
 | Preliminary business plan | 2026-11-19 | Business reference | Internal | PDF in the repo only |
 | AI Sharc vs agentic storefront | 2026-11-19 | Business reference | Internal | PDF in the repo only |
 
@@ -59,6 +59,8 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-16 | Spec v2.27 (Tim: 'Approved', 2026-12-16; draft claude/spec-v2.27-draft-google-and-website-identity.md with its three recommended answers; released when Tim merges the release pull request): Google listings settled without review (several matches by name, address or town, then most reviews; name-only accepted only on a close name and the same street address, or an exact name and the same town; unsettled = G6.1 Fail, firm side, NO-GOOGLE-MATCH); a readable website showing no phone or name fails the listing Items firm side (WEBSITE-NO-PHONE / WEBSITE-NO-NAME); read errors fixed (domain-for-sale redirects PARKED, website-name order, repeated-digit phones dropped). No Item, row or point change. | Tim |
 | 2026-12-17 | Spec v2.28 (Tim: '1. Agree 2. Agree 3. Agree', 2026-12-17; draft claude/spec-v2.28-draft-firm-emails.md with its three recommended answers; released when Tim merges the release pull request): firm emails kept on the firm record with source, do-not-harvest result, opt-out and marketing permission (§4.2.1); emails also read from mailto links, structured data and, through the Muse Meta place lookup, the Facebook page; address notices and prohibiting terms bar marketing, privacy-only wording does not; postal address PO Box 1622, Coppell, TX 75019; advertising email sent through Wishpond. v2.27 moves to historical. |
 | 2026-12-17 | Spec v2.29 (Tim: 'I approve 1, 2, 4, and 5' of the harness fixes and 'yes on rating consistancy', 2026-12-17; released with PR #81): C1.2 rating consistency becomes Ranking Suggestion S18 (31 Items, 57 rows 0/7/31/19, stamp '2.29'); Meta place 'not found' is firm side (NO-META-PLACE); agent mentions settled without review by the Google and Yelp rules; agent-named firms with no audit looked up and audited. No point or band change. v2.28 moves to historical. |
+| 2026-12-19 to 2026-12-21 | Specs v2.30 to v2.34, each approved by Tim and released with its PR (see each Specification's change log and claude/pending-approvals.md): v2.30 website search and directory listings; v2.31 OpenAI website search; v2.32 shared phones and the 70% match rule; v2.33 Google listing website first, reference-site outages never lower a grade, a phone-matched website must show the firm's name; v2.34 soft TF-IDF name score with the amendment (PR #102) and delayed redirects (PR #103). No point or band change since v2.29. | Tim |
+| 2026-12-21 | v2.34 document set (Tim: 'approve the plan in claude/docs-revision-draft-v2.34.md, with all three documents released together after you review the draft'; the 0-point Items stay on the Final card as suggestions): Definition of Terms Rev 8.8, Licensed Home Trade Field Mapping Rev 19 (points allocation v5, 31 Items, 57 rows, read-gap column, S17 and S18, current grade rule), Preliminary and Final Report Cards Rev 4 (dummy data, 40/100, Grade C). Drive live, Project, and repo PR #104. | Tim |
 
 ## Open items
 
