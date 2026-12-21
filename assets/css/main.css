@@ -112,7 +112,7 @@ details .a{padding:0 18px 16px;color:#43566b;}
 .hero-light{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:.95fr 1.25fr;gap:40px;align-items:center;padding:64px 24px 56px}
 .hero-light .eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:.78rem;color:#0a8f86;font-weight:500;margin:0 0 18px}
 .hero-light h1{font-weight:800;font-size:3.3rem;line-height:1.16;color:#0f2a42;margin:0 0 22px;max-width:18ch}
-.hero-light .hl{text-decoration:underline;text-decoration-color:#A8F3EE;text-decoration-thickness:.3em;text-underline-offset:-.12em;text-decoration-skip-ink:none;-webkit-text-decoration-skip-ink:none}
+.hero-light .hl{background:#A8F3EE;padding:0 .08em;border-radius:2px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .hero-light .lead{font-size:1.13rem;line-height:1.66;color:#4a5a68;max-width:52ch;margin:0 0 30px}
 .hero-light .btn-ghost-dark{color:#0f2a42;border-color:#c3ced8}
 .hero-light-img{position:relative}
