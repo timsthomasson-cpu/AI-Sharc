@@ -1,4 +1,5 @@
-"""AI Sharc rules engine — Spec v2.29 (100-point model, points allocation v5).
+"""AI Sharc rules engine — Spec v2.35 (100-point model, points allocation v5; v2.35: AI Sharc-side read gaps
+left out of the score, total scaled over the points checked, unverified above 25 unchecked points).
 
 v2.29 (Tim 2026-12-17): C1.2 rating consistency (0 points since v2.25) moves
 to Ranking Suggestion S18; new audits are stamped '2.29' with 57 rows
@@ -75,7 +76,12 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.29"
+SPEC_VERSION = "2.35"
+# Spec v2.35 s.8 (Tim 2026-12-21): Items with an AI Sharc-side read gap are left out of the score; the
+# total is scaled to 100 over the points checked, and an audit with more than this many points
+# unchecked is unverified (UNCHECKED-OVER-25).
+UNCHECKED_LIMIT = 25
+UNCHECKED_REASON = "UNCHECKED-OVER-25"
 
 # ---------------------------------------------------------------------------
 # Controlled vocabulary (Spec s.7)
@@ -2235,6 +2241,8 @@ class AuditResult:
     grade: str = ""              # "" = no grade assigned (unverified audit)
     points_grade: str = ""       # the band from the points alone, before a cap
     total_points: int = 0
+    points_earned: int = 0       # v2.35: points of the passed Items, before scaling
+    points_checked: int = 100    # v2.35: 100 minus the points of Items with an AI Sharc-side gap
     high_issues: int = 0
     passed_items: int = 0
     website_unreadable: bool = False
@@ -2264,6 +2272,8 @@ class AuditResult:
             "grade": self.grade,
             "points_grade": self.points_grade,
             "total_points": self.total_points,
+            "points_earned": self.points_earned,
+            "points_checked": self.points_checked,
             "high_issues": self.high_issues,
             "passed_items": self.passed_items,
             "website_unreadable": self.website_unreadable,
@@ -2458,7 +2468,13 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 + ident["note"]
 
     result.rows = rows
-    result.total_points = sum(result.category_scores.values())
+    result.points_earned = sum(result.category_scores.values())
+    result.total_points = result.points_earned
+    if spec_version >= "2.35":
+        unchecked = sum(ITEM_POINTS.get(r.item_id, 0) for r in item_rows
+                        if r.gap_side == GAP_AISHARC and r.result not in PASSED_ITEM_RESULTS)
+        result.points_checked = 100 - unchecked
+        result.total_points = scaled_total(result.points_earned, result.points_checked)
     result.high_issues = sum(1 for r in item_rows if r.result in FAILED_ITEM_RESULTS)
     result.passed_items = sum(1 for r in item_rows if r.result in PASSED_ITEM_RESULTS)
     result.human_review = [r for r in rows if r.human_review]
@@ -2501,8 +2517,25 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 "Grade capped at C: Area not confirmed — %s is not named on any page "
                 "of the website read (Spec v2.15 s.8); total %d points, %s on points."
                 % (town_zip, result.total_points, result.points_grade))
+    # Unchecked limit (Spec v2.35 s.8): more than 25 points not checked on AI Sharc's side -> unverified.
+    if spec_version >= "2.35" and 100 - result.points_checked > UNCHECKED_LIMIT and not result.unverified:
+        result.unverified = True
+        result.unverified_reason = UNCHECKED_REASON
+        result.grade = ""
+        result.grade_cap_reason = ("Unverified: %d points could not be checked on AI Sharc's side "
+                                   "(more than %d; Spec v2.35 s.8); no grade until a re-check."
+                                   % (100 - result.points_checked, UNCHECKED_LIMIT))
     _reconcile(result, item_rows)
     return result
+
+
+def scaled_total(earned: int, checked: int) -> int:
+    """Spec v2.35 s.8: points earned scaled to 100 over the points checked, rounded half up."""
+    if checked >= 100:
+        return earned
+    if checked <= 0:
+        return 0
+    return (earned * 200 + checked) // (2 * checked)
 
 
 def _reconcile(result: AuditResult, item_rows: List[Row]) -> None:

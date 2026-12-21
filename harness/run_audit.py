@@ -108,7 +108,8 @@ RUN_TIME = _RUN_NOW.strftime("%H%M")
 CHECKED_AT = _RUN_NOW.isoformat(timespec="seconds")
 FILENAME_TIMESTAMP = _RUN_NOW.strftime("%Y%m%dT%H%M%S%z")
 RUN_ID = "%s-%s-v%s" % (RUN_DATE, RUN_TIME, ENGINE_SPEC_VERSION.replace(".", ""))  # Dynamic run id: date + time + spec version (e.g. -v219; "-v214" was hardcoded until 2026-12-11, so v2.15 audits carried it too; was "-v26" before). Was RUN_DATE + "-v21" (date only), so a same-day re-run collided with the first run's identity. Was hardcoded "2026-11-15-reaudit-55" (Texas study) before that.
-# Spec v2.29 s.13: new audits record spec_version '2.29' with 57 rows (0/7/31/19; C1.2 is S18). v2.25 audits
+# Spec v2.35 s.13: new audits record spec_version '2.35' with 57 rows (0/7/31/19, total scaled over the points
+# checked); v2.29 audits had the same rows, unscaled (C1.2 is S18). v2.25 audits
 # had 57 rows (0/7/32/18). v2.21 audits had 51
 # rows (0/7/26/18); v2.19 audits 50 rows (0/7/26/17; C1.3 retired). v2.15 audits had 51 rows (0/7/27/17), v2.14 audits 48 rows (0/7/27/14). Audits stamped 2.1-2.6
 # (36 rows) are test data.
@@ -290,7 +291,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29") and (
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -298,7 +299,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29"):
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product

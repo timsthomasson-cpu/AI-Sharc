@@ -9,7 +9,7 @@ Checks (Spec v2.21 §13): filename pattern, query_id pattern, checked_at ISO 860
 offset equal to the filename timestamp, vendor/product/spec_version present, the row counts for the
 file's spec_version, controlled vocabulary, a source URL on every Item row except Not accessible /
 Not completed.
-  * spec_version '2.29' (new audits, Spec v2.29): 57 rows (7 Category result / 31 Item / 19 Ranking
+  * spec_version '2.35' (new audits, Spec v2.35) and '2.29' (Spec v2.29 to v2.34): 57 rows (7 Category result / 31 Item / 19 Ranking
     Suggestion; C1.2 is S18).
   * spec_version '2.25' (Spec v2.25): 57 rows (7 Category result / 32 Item / 18 Ranking
     Suggestion; six new Items, points allocation v5); Item rows may carry Gap side / Gap reason (§4.3 rule
@@ -46,14 +46,15 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("populates", "Populates"), ("gap_side", "Gap side"), ("gap_reason", "Gap reason")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
-CURRENT_VERSION = "2.29"
+CURRENT_VERSION = "2.35"
 # Graded (non-historical) versions: v2.14 audits stay graded and ranked, without the v2.15 area cap,
 # until the firm is re-audited under v2.15 (Spec v2.15 §13); v2.15 audits stay graded on points
 # allocation v3 until the firm is re-audited under v2.19 (Spec v2.19 §13); v2.19 audits (no S17 row,
 # same points) stay graded until the firm is re-audited under v2.21 (Spec v2.21 §13).
-GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29")
+GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35")
 HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-ROW_COUNTS = {"2.29": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
+ROW_COUNTS = {"2.35": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
+              "2.29": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
               "2.25": (57, {"Category result": 7, "Item": 32, "Ranking Suggestion": 18}),
               "2.21": (51, {"Category result": 7, "Item": 26, "Ranking Suggestion": 18}),
               "2.19": (50, {"Category result": 7, "Item": 26, "Ranking Suggestion": 17}),

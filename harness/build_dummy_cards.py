@@ -6,7 +6,7 @@ Tim 2026-12-21, claude/docs-revision-draft-v2.34.md): points allocation v5
 (31 Items, bands A 60+, B 45-59, C 30-44, D below 30), new Items C2.5-C2.8,
 C5.3 and C7.5, C1.2 moved to suggestion S18, C1.3 retired, S17 Facebook
 pages, the area cap retired and the strong-listing C, read gaps on AI Sharc's
-side shown as 'We could not check this', and the 0-point Items (C6.1, G1,
+side shown as 'Not checked yet' (Rev 5, v2.35: not counted, total scaled), and the 0-point Items (C6.1, G1,
 G6.2) shown as suggestions (Tim 2026-12-21). Rev 3 (2026-12-01) followed
 v2.15; Rev 2 (2026-11-28) followed v2.14. Rebuilt from the Rev 1
 PDFs of 2026-11-19 (governing/originals/), which were WeasyPrint renders of
@@ -19,8 +19,8 @@ as Spec section 11 requires; every subtotal is computed from ITEMS below and
 checked by reconcile() before anything is written.
 
 Output (default):
-  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-21 - Rev 4.pdf
-  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-21 - Rev 4.pdf
+  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-21 - Rev 5.pdf
+  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-21 - Rev 5.pdf
 
 Run with WeasyPrint 70.0 installed:
     python harness/build_dummy_cards.py [--html-only] [--out DIR]
@@ -38,10 +38,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 OUT_DEFAULT = os.path.join(REPO, "governing", "originals")
 
-CARD_REV = "Rev. 4 — 2026-12-21"
+CARD_REV = "Rev. 5 — 2026-12-21"
 FILE_DATE = "2026-12-21"
-FILE_REV = "Rev 4"
-SPEC_VERSION = "2.34"
+FILE_REV = "Rev 5"
+SPEC_VERSION = "2.35"
 HARD_RULES_VERSION = "2026-11-28"
 
 FIRM = "Example Heating & Air Conditioning"
@@ -210,8 +210,9 @@ ITEMS = [
 
 # Items worth 0 points (C6.1, G1, G6.2): shown in Section 6 as suggestions, not in Section 3 (Tim 2026-12-21).
 ZERO_POINT = {"C6.1", "G1", "G6.2"}
-# Items the audit could not read for a reason on AI Sharc's side (Spec v2.25 read gaps): shown as
-# 'We could not check this' with no fix for the firm; AI Sharc re-reads them (PC reader).
+# Items the audit could not read for a reason on AI Sharc's side (Spec v2.25 read gaps): listed under
+# 'Not checked yet — we will re-check' with no fix (Spec s.8); from v2.35 they cost no points and the
+# total is scaled to 100 over the points checked. AI Sharc re-reads them (PC reader).
 UNREAD_OUR_SIDE = {"C7.1": "Our read of your robots.txt file timed out (no answer to the audit server). "
                            "We will read it again from a second network; there is nothing for you to fix."}
 
@@ -275,7 +276,10 @@ class Score:
         for name, avail in CATEGORIES:
             items = [i for i in ITEMS if i[1] == name]
             self.cat[name] = (sum(i[3] for i in items if i[4]), avail)
-        self.total = sum(e for e, _ in self.cat.values())
+        self.earned = sum(e for e, _ in self.cat.values())
+        # Spec v2.35 s.8: Items not checked on AI Sharc's side are left out; scaled, rounded half up.
+        self.checked = 100 - sum(i[3] for i in ITEMS if i[0] in UNREAD_OUR_SIDE)
+        self.total = (self.earned * 200 + self.checked) // (2 * self.checked)
         self.high = sum(1 for i in ITEMS if not i[4] and i[3] > 0 and i[0] not in UNREAD_OUR_SIDE)
         band = ("A" if self.total >= 60 else "B" if self.total >= 45
                 else "C" if self.total >= 30 else "D")
@@ -296,7 +300,7 @@ def reconcile(sc):
         got = sum(i[3] for i in ITEMS if i[1] == name)
         assert got == avail, (name, got, avail)
     assert sum(a for _, a in CATEGORIES) == 100
-    assert sum(sc.cat[n][0] for n, _ in CATEGORIES) == sc.total
+    assert sum(sc.cat[n][0] for n, _ in CATEGORIES) == sc.earned
     if not sc.flags:
         assert sc.grade == "C" and 30 <= sc.total <= 44, (sc.grade, sc.total)
 
@@ -412,7 +416,10 @@ def bar_row(n, name, sc):
 def score_block(sc):
     cats = ", ".join("%s %d of %d" % (n, sc.cat[n][0], sc.cat[n][1]) for n, _ in CATEGORIES)
     return ('<div style="height:14px"></div><p class="score g' + sc.grade + '">Score: '
-            + str(sc.total) + ' / 100</p><p class="muted" style="text-align:center">'
+            + str(sc.total) + ' / 100</p>'
+            + ('<p class="muted" style="text-align:center">Scaled from %d of the %d points we could '
+               'check.</p>' % (sc.earned, sc.checked) if sc.checked < 100 else '')
+            + '<p class="muted" style="text-align:center">'
             'High Priority issues: ' + str(sc.high) + '</p>'
             '<p class="muted">Category points: ' + cats + '.</p>')
 
@@ -458,8 +465,10 @@ HARD_RULES = (
     "0. A category’s score is the sum of the points of the items in it that passed. The "
     "total is out of 100. Pass with warning counts as a pass: the item meets its criteria, "
     "but a note is shown with it. Where AI Sharc could not read something for a reason on "
-    "our side (for example our request timed out), the item is marked ‘We could not check "
-    "this’, there is nothing for you to fix, and we read it again automatically. Two "
+    "our side (for example our request timed out), the item is listed under ‘Not checked "
+    "yet — we will re-check’: it costs you nothing, there is nothing for you to fix, and we "
+    "read it again automatically. Your total is then the points you earned scaled to 100 "
+    "over the points we could check. Two "
     "conditions cap the grade at D whatever the points: No readable website (no website, "
     "or a website that cannot be read for a reason on the firm’s side) and identity not "
     "confirmed (the website names a different business from the listings, and no phone "
@@ -474,13 +483,17 @@ HARD_RULES = (
     "shown as suggested.")
 
 REVISION_NOTE = (
-    "Revision note (dummy card): Rev. 4 — 2026-12-21 — Audit Specification v2.34: points "
+    "Revision note (dummy card): Rev. 5 — 2026-12-21 — Audit Specification v2.35: items "
+    "AI Sharc could not check on its own side are listed under ‘Not checked yet — we will "
+    "re-check’ and cost no points; the total is scaled to 100 over the points checked (the "
+    "dummy firm: 40 of the 99 points checked, 40 / 100). Rev. 4 — 2026-12-21 — Audit "
+    "Specification v2.34: points "
     "allocation v5 (31 items, 100 points: Area Coverage 42 with the new items C2.5 to C2.8, "
     "C5.3 24-hour service and C7.5 readable website); grade bands A 60+, B 45–59, C 30–44, "
     "D below 30; the Area not confirmed cap retired and the strong-listing C added; C1.2 "
     "rating figures moved to suggestion S18 and C1.3 complaint pattern retired; S17 Facebook "
     "pages added; items worth no points (C6.1, G1, G6.2) shown as suggestions; items AI "
-    "Sharc could not read on its own side shown as ‘We could not check this’; BBB is not "
+    "Sharc could not read on its own side shown as not checked; BBB is not "
     "read, so C3.2 is a suggestion only. The dummy firm scores 40 of 100, Grade C. Rev. 3 — "
     "2026-12-01 — Specification v2.15 (S14 to S16, the area cap, the C2.1 fix from the area "
     "search terms). Rev. 2 — 2026-11-28 — Specification v2.14. All data on this card is "
@@ -920,8 +933,8 @@ def final(sc):
             if cat != name or code in ZERO_POINT:
                 continue
             if code in UNREAD_OUR_SIDE:
-                out.append('<tr><td class="item">%s</td><td class="pts">%d of %d points</td>'
-                           '<td class="res suggested">We could not check this</td></tr>'
+                out.append('<tr><td class="item">%s</td><td class="pts">not counted (%d of %d)</td>'
+                           '<td class="res suggested">Not checked yet</td></tr>'
                            % (esc(label), 0, pts))
                 continue
             out.append('<tr><td class="item">%s</td><td class="pts">%d of %d points</td>'
@@ -934,11 +947,13 @@ def final(sc):
                'HEALTH AUDIT</h2><p class="muted">Suggested fixes for every failed item, in '
                'Category order. Each fix names the failed item, what was found, why it '
                'matters, and the exact fix — and the points the item is worth. Categories with '
-               'no failed items are marked ‘No fixes needed.’ An item we could not check '
-               'for a reason on our side is listed with what happened; there is nothing for '
-               'you to fix. The Ranking Suggestion C3.2 BBB carries no points. Item results '
+               'no failed items are marked ‘No fixes needed.’ Items we could not check '
+               'for a reason on our side are listed under ‘Not checked yet — we will re-check’: '
+               'these items could not be checked on our side; they are not a fault of yours, '
+               'they cost you no points, and they are checked again at your next re-check. The '
+               'Ranking Suggestion C3.2 BBB carries no points. Item results '
                'for this example are dummy data, scored on points allocation v5 (Audit '
-               'Specification v2.34).</p></div>')
+               'Specification v2.35).</p></div>')
     for n, (name, _) in enumerate(CATEGORIES, 1):
         e, a = sc.cat[name]
         out.append('<div class="card"><h2 class="cat">Category %d — %s — %d of %d points</h2>'
@@ -949,8 +964,9 @@ def final(sc):
         if not failed:
             out.append('<p class="muted">No fixes needed.</p>')
         for code, cat, label, pts, ok in unread:
-            out.append('<h3 class="issue">• ' + esc(label) + ' — we could not check this</h3>'
-                       '<p class="muted">' + esc(UNREAD_OUR_SIDE[code]) + '</p>')
+            out.append('<h3 class="issue">Not checked yet — we will re-check</h3>'
+                       '<p class="muted">• ' + esc(label) + ': ' + esc(UNREAD_OUR_SIDE[code])
+                       + ' Not counted in your score.</p>')
         for code, cat, label, pts, ok in failed:
             finding, why, fix = FIXES[code]
             head_label = label.split(" — ")[0] if code in ("C3.1", "G6.3") else label
