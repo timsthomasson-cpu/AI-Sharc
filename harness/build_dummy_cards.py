@@ -1,28 +1,31 @@
 #!/usr/bin/env python3
 """Render the dummy (sample-data) Preliminary and Final Report Cards.
 
-Rev 3, 2026-12-01 — written from Audit Specification v2.15 (changes
-approved by Tim 2026-12-01: ranking suggestions S14-S16, the area cap at C
-and the C2.1 fix text built from the area search terms; sections 5, 6, 8, 9
-and 11). Rev 2 (2026-11-28) followed v2.14. Rebuilt from the Rev 1
+Rev 4, 2026-12-21 — written from Audit Specification v2.34 (plan approved by
+Tim 2026-12-21, claude/docs-revision-draft-v2.34.md): points allocation v5
+(31 Items, bands A 60+, B 45-59, C 30-44, D below 30), new Items C2.5-C2.8,
+C5.3 and C7.5, C1.2 moved to suggestion S18, C1.3 retired, S17 Facebook
+pages, the area cap retired and the strong-listing C, read gaps on AI Sharc's
+side shown as 'We could not check this', and the 0-point Items (C6.1, G1,
+G6.2) shown as suggestions (Tim 2026-12-21). Rev 3 (2026-12-01) followed
+v2.15; Rev 2 (2026-11-28) followed v2.14. Rebuilt from the Rev 1
 PDFs of 2026-11-19 (governing/originals/), which were WeasyPrint renders of
 the same template as the website sample cards; the CSS below is that
 template's CSS with the Grade F colours removed.
 
 The dummy firm (Example Heating & Air Conditioning, Example Town, TX 75000)
-is fictional. Its item results are chosen to land in Grade C (30-49 points),
+is fictional. Its item results are chosen to land in Grade C (30-44 points),
 as Spec section 11 requires; every subtotal is computed from ITEMS below and
 checked by reconcile() before anything is written.
 
 Output (default):
-  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-01 - Rev 3.pdf
-  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-01 - Rev 3.pdf
+  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-21 - Rev 4.pdf
+  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-21 - Rev 4.pdf
 
 Run with WeasyPrint 70.0 installed:
     python harness/build_dummy_cards.py [--html-only] [--out DIR]
     python harness/build_dummy_cards.py --flag no-readable-website --out /tmp/x
     python harness/build_dummy_cards.py --flag identity-not-confirmed --out /tmp/x
-    python harness/build_dummy_cards.py --flag area-not-confirmed --out /tmp/x
 The --flag variants are for checking the capped-grade template text only;
 they are never written to governing/originals.
 """
@@ -35,10 +38,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 OUT_DEFAULT = os.path.join(REPO, "governing", "originals")
 
-CARD_REV = "Rev. 3 — 2026-12-01"
-FILE_DATE = "2026-12-01"
-FILE_REV = "Rev 3"
-SPEC_VERSION = "2.15"
+CARD_REV = "Rev. 4 — 2026-12-21"
+FILE_DATE = "2026-12-21"
+FILE_REV = "Rev 4"
+SPEC_VERSION = "2.34"
 HARD_RULES_VERSION = "2026-11-28"
 
 FIRM = "Example Heating & Air Conditioning"
@@ -48,7 +51,7 @@ PHONE = "(555) 555-0100"
 WEBSITE = "https://example.com/"
 SERVICE_PAGE = "https://example.com/service-areas/example-town-texas/"
 META_PLACE_ID = "555555555555555"
-DATE_PERFORMED = "28 November 2026"
+DATE_PERFORMED = "21 December 2026"
 
 # Ranking context (dummy). Percentile = firms below / eligible, rounded up.
 RANK = 314
@@ -160,54 +163,65 @@ p.price b { color: #0F172A; }
 .capnote b { color: #B45309; }"""
 
 CATEGORIES = [
-    ("Reputation", 22), ("Area Coverage", 19), ("Credentials and Trust", 12),
-    ("Pricing and Warranty", 16), ("Hours and Active Status", 7),
-    ("Identity and Contact", 11), ("Machine Readability", 13)]
+    ("Reputation", 9), ("Area Coverage", 42), ("Credentials and Trust", 8),
+    ("Pricing and Warranty", 15), ("Hours and Active Status", 4),
+    ("Identity and Contact", 8), ("Machine Readability", 14)]
 
-# (code, category, Section 3 label, points, passed)
+# (code, category, Section 3 label, points, passed) — points allocation v5 (Spec v2.25 s.6), 31 Items.
 ITEMS = [
-    ("C1.1", "Reputation", "C1.1 rating and review count readable", 7, True),
-    ("C1.2", "Reputation", "C1.2 rating figures consistent across sources", 7, False),
-    ("C1.3", "Reputation", "C1.3 no recurring unaddressed complaint pattern", 4, True),
+    ("C1.1", "Reputation", "C1.1 rating and review count readable", 1, True),
     ("C1.4", "Reputation", "C1.4 review volume — at least 100 reviews on one "
-     "independent platform", 4, True),
-    ("C2.1", "Area Coverage", "C2.1 service-area page naming town and ZIP", 7, True),
-    ("C2.2", "Area Coverage", "C2.2 install and repair listed separately on that page", 5, False),
-    ("C2.3", "Area Coverage", "C2.3 brands and system types served on that page", 4, False),
-    ("C2.4", "Area Coverage", "C2.4 unique primary phone and booking route on that page", 3, True),
+     "independent platform", 8, True),
+    ("C2.1", "Area Coverage", "C2.1 service-area page naming town and ZIP", 16, True),
+    ("C2.2", "Area Coverage", "C2.2 install and repair listed separately on that page", 2, False),
+    ("C2.3", "Area Coverage", "C2.3 brands and system types served on that page", 2, False),
+    ("C2.4", "Area Coverage", "C2.4 unique primary phone and booking route on that page", 1, True),
+    ("C2.5", "Area Coverage", "C2.5 searched town named on the website", 2, True),
+    ("C2.6", "Area Coverage", "C2.6 11 or more places within 25 miles named", 8, False),
+    ("C2.7", "Area Coverage", "C2.7 a ZIP within 10 miles named", 5, False),
+    ("C2.8", "Area Coverage", "C2.8 firm located within 10 miles of the searched ZIP", 6, True),
     ("C3.1", "Credentials and Trust", "C3.1 single consistent applicable state licence "
-     "number published — no licence number published on the website", 7, False),
+     "number published — no licence number published on the website", 3, False),
     ("G6.1", "Credentials and Trust", "G6.1 Google Business Profile matches — "
      "Google Business Profile, " + FIRM, 1, True),
     ("G6.2", "Credentials and Trust", "G6.2 Meta place matches — Meta place "
-     + META_PLACE_ID, 1, True),
-    ("G6.3", "Credentials and Trust", "G6.3 Yelp listing matches — no Yelp listing found", 1, False),
+     + META_PLACE_ID, 0, True),
+    ("G6.3", "Credentials and Trust", "G6.3 Yelp listing matches — no Yelp listing found", 2, False),
     ("C3.3", "Credentials and Trust", "C3.3 insurance stated on the website", 2, False),
-    ("C4.2", "Pricing and Warranty", "C4.2 diagnostic fee in dollars", 6, False),
-    ("C4.3", "Pricing and Warranty", "C4.3 free-estimate status for install, stated separately", 3, False),
-    ("C4.4", "Pricing and Warranty", "C4.4 free-estimate status for repair, stated separately", 3, False),
-    ("C4.5", "Pricing and Warranty", "C4.5 financing stated on the website", 2, False),
-    ("C4.6", "Pricing and Warranty", "C4.6 warranty: parts and labour years stated", 2, False),
-    ("C5.1", "Hours and Active Status", "C5.1 day-by-day hours readable", 5, True),
+    ("C4.2", "Pricing and Warranty", "C4.2 diagnostic fee in dollars", 7, False),
+    ("C4.3", "Pricing and Warranty", "C4.3 free-estimate status for install, stated separately", 1, False),
+    ("C4.4", "Pricing and Warranty", "C4.4 free-estimate status for repair, stated separately", 1, False),
+    ("C4.5", "Pricing and Warranty", "C4.5 financing stated on the website", 5, False),
+    ("C4.6", "Pricing and Warranty", "C4.6 warranty: parts and labour years stated", 1, False),
+    ("C5.1", "Hours and Active Status", "C5.1 day-by-day hours readable", 2, True),
     ("C5.2", "Hours and Active Status", "C5.2 hours, 24-hour, weekend, and emergency "
-     "status consistent across sources", 2, True),
-    ("C6.1", "Identity and Contact", "C6.1 one unique primary phone number everywhere", 3, True),
+     "status consistent across sources", 1, True),
+    ("C5.3", "Hours and Active Status", "C5.3 24-hour service stated", 1, False),
+    ("C6.1", "Identity and Contact", "C6.1 one unique primary phone number everywhere", 0, True),
     ("C6.2", "Identity and Contact", "C6.2 founding year and business lineage "
-     "consistent across sources", 3, False),
-    ("G1", "Identity and Contact", "G1 exact name", 5, True),
-    ("C7.1", "Machine Readability", "C7.1 AI crawler access", 3, True),
-    ("C7.2", "Machine Readability", "C7.2 key facts readable without JavaScript", 3, False),
-    ("C7.3", "Machine Readability", "C7.3 LocalBusiness structured data", 5, False),
-    ("C7.4", "Machine Readability", "C7.4 sitemap", 2, False),
+     "consistent across sources", 8, False),
+    ("G1", "Identity and Contact", "G1 exact name", 0, True),
+    ("C7.1", "Machine Readability", "C7.1 AI crawler access", 1, False),
+    ("C7.2", "Machine Readability", "C7.2 key facts readable without JavaScript", 7, False),
+    ("C7.3", "Machine Readability", "C7.3 LocalBusiness structured data", 3, False),
+    ("C7.4", "Machine Readability", "C7.4 sitemap", 1, False),
+    ("C7.5", "Machine Readability", "C7.5 readable website", 2, True),
 ]
 
+# Items worth 0 points (C6.1, G1, G6.2): shown in Section 6 as suggestions, not in Section 3 (Tim 2026-12-21).
+ZERO_POINT = {"C6.1", "G1", "G6.2"}
+# Items the audit could not read for a reason on AI Sharc's side (Spec v2.25 read gaps): shown as
+# 'We could not check this' with no fix for the firm; AI Sharc re-reads them (PC reader).
+UNREAD_OUR_SIDE = {"C7.1": "Our read of your robots.txt file timed out (no answer to the audit server). "
+                           "We will read it again from a second network; there is nothing for you to fix."}
+
 GRADING_KEY = [
-    ("A", "65 points or more"),
-    ("B", "50–64 points"),
-    ("C", "30–49 points; also every firm flagged Area not confirmed that scores 50 "
-          "or more"),
-    ("D", "Below 30 points; also every firm flagged No readable website or whose "
-          "identity is not confirmed, whatever its points"),
+    ("A", "60 points or more"),
+    ("B", "45–59 points"),
+    ("C", "30–44 points; also a firm with no readable website whose Google or Yelp "
+          "listing shows 4.5 stars or more on 100 or more reviews"),
+    ("D", "Below 30 points; also every other firm flagged No readable website, and every "
+          "firm whose identity is not confirmed, whatever its points"),
 ]
 
 # Firm-side Inability to Access Website Reasons (Spec 4.1.1) — what the card
@@ -262,26 +276,29 @@ class Score:
             items = [i for i in ITEMS if i[1] == name]
             self.cat[name] = (sum(i[3] for i in items if i[4]), avail)
         self.total = sum(e for e, _ in self.cat.values())
-        self.high = sum(1 for i in ITEMS if not i[4])
-        band = ("A" if self.total >= 65 else "B" if self.total >= 50
+        self.high = sum(1 for i in ITEMS if not i[4] and i[3] > 0 and i[0] not in UNREAD_OUR_SIDE)
+        band = ("A" if self.total >= 60 else "B" if self.total >= 45
                 else "C" if self.total >= 30 else "D")
         d_caps = {"no-readable-website", "identity-not-confirmed"} & set(flags)
-        self.capped = bool(d_caps) or ("area-not-confirmed" in flags and band in "AB")
-        self.grade = ("D" if d_caps else
-                      "C" if "area-not-confirmed" in flags and band in "AB" else band)
+        self.capped = bool(d_caps)
+        # Strong listing (Spec v2.25): no readable website, but a confirmed Google or Yelp
+        # listing at 4.5 stars or more on 100 or more reviews -> C.
+        strong = "strong-listing" in flags and "identity-not-confirmed" not in flags
+        self.grade = "C" if strong else ("D" if d_caps else band)
         self.percentile = ceil_div_pct(ELIGIBLE - RANK, ELIGIBLE)
 
 
 def reconcile(sc):
-    assert len(ITEMS) == 27, len(ITEMS)
-    assert len({i[0] for i in ITEMS}) == 27
+    assert len(ITEMS) == 31, len(ITEMS)
+    assert len({i[0] for i in ITEMS}) == 31
+    assert {i[0] for i in ITEMS if i[3] == 0} == ZERO_POINT
     for name, avail in CATEGORIES:
         got = sum(i[3] for i in ITEMS if i[1] == name)
         assert got == avail, (name, got, avail)
     assert sum(a for _, a in CATEGORIES) == 100
     assert sum(sc.cat[n][0] for n, _ in CATEGORIES) == sc.total
     if not sc.flags:
-        assert sc.grade == "C" and 30 <= sc.total <= 49, (sc.grade, sc.total)
+        assert sc.grade == "C" and 30 <= sc.total <= 44, (sc.grade, sc.total)
 
 
 def band_color(p):
@@ -321,12 +338,13 @@ def company():
 def cap_statement(sc):
     """Why the grade is capped (Spec 5, 6.6, 8). Empty when not capped."""
     out = []
-    if "area-not-confirmed" in sc.flags:
-        out.append('<p class="capnote"><b>Area not confirmed.</b> Your website does not '
-                   'name ' + esc(TOWN_ZIP) + ' on any page we read, so a Shopping Agent '
-                   'cannot place you in the area searched. The grade is no higher than C '
-                   'for this search, whatever the total; your total is ' + str(sc.total) +
-                   ' of 100 points. See item C2.1 for the fix.</p>')
+    if "strong-listing" in sc.flags and "no-readable-website" in sc.flags:
+        out.append('<p class="capnote"><b>Grade C — strong listing.</b> A Shopping Agent '
+                   'cannot read your website, but your Google listing is confirmed with 4.5 '
+                   'stars or more on 100 or more reviews, so the grade is C. Your total is '
+                   + str(sc.total) + ' of 100 points. See Section 2 for what to fix so a '
+                   're-check can read the site.</p>')
+        return "".join(out)
     if "no-readable-website" in sc.flags:
         out.append('<p class="capnote"><b>Grade capped at D — No readable website.</b> '
                    'Your total is ' + str(sc.total) + ' of 100 points; the grade is D '
@@ -360,7 +378,9 @@ SECTION2_INTRO = (
     "dead or suspended domain, content for a different business, or a block that stops "
     "both ways of reading it — you are still scored on what can be checked on your "
     "listings, your grade is capped at D, and this card carries the flag No readable "
-    "website. A firm that is closed is not audited and receives no Report Card.")
+    "website (a firm whose Google or Yelp listing shows 4.5 stars or more on 100 or more "
+    "reviews is graded C instead). A firm that is closed is not audited and receives no "
+    "Report Card.")
 
 
 def section2(sc):
@@ -371,7 +391,8 @@ def section2(sc):
         meaning, fix = ACCESS_REASONS[code]
         out.append('<p class="websitereadable fail">✗ No readable website</p>'
                    '<p class="muted"><b>Reason (' + code + '):</b> ' + esc(meaning) +
-                   ' <b>Grade capped at D.</b> <b>What to fix so a re-check can read the '
+                   (' <b>Grade C (strong listing).</b>' if "strong-listing" in sc.flags
+                    else ' <b>Grade capped at D.</b>') + ' <b>What to fix so a re-check can read the '
                    'site:</b> ' + esc(fix) + '</p>')
     else:
         out.append('<p class="websitereadable pass">✓ Website readable.</p>')
@@ -413,8 +434,6 @@ def donut(sc):
         flag = " — flag: No readable website"
     elif "identity-not-confirmed" in sc.flags:
         flag = " — flag: identity not confirmed"
-    elif "area-not-confirmed" in sc.flags:
-        flag = " — flag: Area not confirmed"
     return ('<div class="rankdonut"><svg viewBox="0 0 120 120" width="132" height="132">'
             '<circle cx="60" cy="60" r="50" fill="none" stroke="#E2E8F0" stroke-width="10"/>'
             '<circle cx="60" cy="60" r="50" fill="none" stroke="' + color + '" '
@@ -438,42 +457,34 @@ HARD_RULES = (
     "and worth the points shown; a passed item earns its full points, a failed item earns "
     "0. A category’s score is the sum of the points of the items in it that passed. The "
     "total is out of 100. Pass with warning counts as a pass: the item meets its criteria, "
-    "but a note is shown with it, for example a rating that is readable with its platform, "
-    "review count, and date, but differs across platforms. Ratings from different "
-    "platforms are expected to differ, so they are reported per platform, never averaged, "
-    "and a cross-platform difference on its own is not treated as a conflict. Two "
+    "but a note is shown with it. Where AI Sharc could not read something for a reason on "
+    "our side (for example our request timed out), the item is marked ‘We could not check "
+    "this’, there is nothing for you to fix, and we read it again automatically. Two "
     "conditions cap the grade at D whatever the points: No readable website (no website, "
     "or a website that cannot be read for a reason on the firm’s side) and identity not "
     "confirmed (the website names a different business from the listings, and no phone "
-    "number, street address or licence number ties them). When either applies, the card "
-    "shows the total points and states why the grade is capped. A third condition caps the "
-    "grade at C: Area not confirmed (the website does not name the town and ZIP searched on "
-    "any page read). None applies to this firm. A closed firm is not audited and receives no Report Card. The seventeen ranking "
-    "suggestions — C3.2 BBB accreditation and rating consistent with bbb.org, and the "
-    "sixteen Section 6 suggestions (booking and quote route, availability, price for "
-    "this user, brand and system coverage, service-area dispatch, machine discovery "
-    "(llms.txt), EPA 608 certification, utility and tax rebates, Bing Places and Apple "
-    "Maps listings, repair-or-replace guidance, installation estimate contents, answers "
-    "to sales-visit questions, warranty details beyond C4.6, a location page for the searched area, the service "
-    "area in structured data and llms.txt, and listings that show the same service area) "
-    "— are recommendations, "
-    "not scored, and never change your grade. A ranking suggestion is shown as observed "
-    "only where public evidence directly proves it; otherwise it is shown as a "
-    "recommendation.")
+    "number, street address or licence number ties them). A firm with no readable website "
+    "whose Google or Yelp listing shows 4.5 stars or more on 100 or more reviews is graded "
+    "C. When a condition applies, the card shows the total points and states why. None "
+    "applies to this firm. A closed firm is not audited and receives no Report Card. The "
+    "ranking suggestions — C3.2 BBB, the three items worth no points (one phone number "
+    "everywhere, exact name, Meta place), and the eighteen Section 6 suggestions S1 to S18 "
+    "— are recommendations, not scored, and never change your grade. A ranking suggestion "
+    "is shown as complete only where public evidence directly proves it; otherwise it is "
+    "shown as suggested.")
 
 REVISION_NOTE = (
-    "Revision note (dummy card): Rev. 3 — 2026-12-01 — Audit Specification v2.15: ranking "
-    "suggestions S14 location page for the searched area, S15 service area in structured "
-    "data and llms.txt, and S16 listings show the same service area added; the Grading Key "
-    "states the Area not confirmed cap at C; a failed C2.1 now gets a fix built from the "
-    "town's area search terms. Rev. 2 — 2026-11-28 — approved by Tim 2026-11-28. Rebuilt "
-    "from Rev. 1 (2026-11-19) to Audit Specification v2.14: 27 items on points allocation "
-    "v3 (C1.4 review volume; G6 split into G6.1 Google, G6.2 Meta, G6.3 Yelp; new C3.3 "
-    "insurance, C4.5 financing and C4.6 warranty parts and labour years); C4.1 six-line "
-    "warranty card retired; Grade F removed from the Grading Key and the grade colours, "
-    "with the two D caps (No readable website, identity not confirmed); Section 2 Website "
-    "Access reworded; ranking suggestions S7 to S13 added. The dummy firm still scores "
-    "45 of 100, Grade C. All data on this card is fictional.")
+    "Revision note (dummy card): Rev. 4 — 2026-12-21 — Audit Specification v2.34: points "
+    "allocation v5 (31 items, 100 points: Area Coverage 42 with the new items C2.5 to C2.8, "
+    "C5.3 24-hour service and C7.5 readable website); grade bands A 60+, B 45–59, C 30–44, "
+    "D below 30; the Area not confirmed cap retired and the strong-listing C added; C1.2 "
+    "rating figures moved to suggestion S18 and C1.3 complaint pattern retired; S17 Facebook "
+    "pages added; items worth no points (C6.1, G1, G6.2) shown as suggestions; items AI "
+    "Sharc could not read on its own side shown as ‘We could not check this’; BBB is not "
+    "read, so C3.2 is a suggestion only. The dummy firm scores 40 of 100, Grade C. Rev. 3 — "
+    "2026-12-01 — Specification v2.15 (S14 to S16, the area cap, the C2.1 fix from the area "
+    "search terms). Rev. 2 — 2026-11-28 — Specification v2.14. All data on this card is "
+    "fictional.")
 
 
 def notes(prelim):
@@ -558,18 +569,26 @@ FIXES = {
         "the area together with your urgent services, such as “same-day AC repair in Old "
         "Town”. Do not rely on a region name or a long ZIP list alone: shopping agents treat "
         "both as weak evidence that you serve 75000. Search terms for this area: "
-        + ", ".join(AREA_TERMS) + ". Fixing this item is worth 7 points. " + DEV +
+        + ", ".join(AREA_TERMS) + ". Fixing this item is worth 16 points. " + DEV +
         "publish the page and link it."),
-    "C1.2": (
-        "Website claims a customer review rating of 4.9, while the Google profile shows "
-        "4.6 on 1,234 reviews. The figures conflict, so a Shopping Agent cannot tell which "
-        "is current. Source: " + SP + " and Google profile. Status: Fail.",
-        "Consistent figures let Shopping Agents match the website to the listing as the "
-        "same business and compare it fairly with other firms.",
-        "Correct the website to 4.6 on 1,234 reviews, link the Google profile from the "
-        "Example Town service page, and keep the same figure everywhere. If a source figure "
-        "is wrong, correct that source — do not leave both figures standing as they are. "
-        "Fixing this item is worth 7 points. " + DEV + "correct the figure on the service page."),
+    "C2.6": (
+        "The website names 4 places within 25 miles of 75000 (Example Town, Old Town, "
+        "Riverside and Example County); 11 or more are needed. Source: " + SP + " and the "
+        "pages linked from it. Status: Fail.",
+        "Shopping Agents check whether a firm serves the user’s own neighbourhood. A firm "
+        "that names the towns and neighbourhoods around it is matched to more searches.",
+        "On your service-area page, list the towns and neighbourhoods you actually serve "
+        "within about 25 miles — at least 11 — by name, for example as a short list with a "
+        "line about each. Do not list places you do not serve. Fixing this item is worth 8 "
+        "points. " + DEV + "publish the list on the service-area page."),
+    "C2.7": (
+        "No ZIP code within 10 miles of 75000 is named on the website, and 75000 itself is "
+        "named only in an image. Source: " + SP + ". Status: Fail.",
+        "Many shoppers search by ZIP code, and a Shopping Agent checks whether the firm "
+        "names the ZIP or one close to it in text it can read.",
+        "Name 75000 and the neighbouring ZIP codes you serve in the text of the service-area "
+        "page — for example “We serve 75000, 75001 and 75002.” Fixing this item is worth 5 "
+        "points. " + DEV + "add the ZIP codes to the page text."),
     "C2.2": (
         "The Example Town service page does not list AC installation and AC repair as "
         "separate services. Source: " + SP + ". Status: Fail.",
@@ -578,7 +597,7 @@ FIXES = {
         "agent cannot tell which the firm offers.",
         "On the Example Town service page, list AC installation and AC repair as two "
         "separate services, in plain words — for example, “AC installation and replacement” "
-        "and “AC repair” as separate lines. Fixing this item is worth 5 points. " + DEV +
+        "and “AC repair” as separate lines. Fixing this item is worth 2 points. " + DEV +
         "publish the list on the service page."),
     "C2.3": (
         "The Example Town service page does not list the brands and system types served. "
@@ -588,8 +607,16 @@ FIXES = {
         "request.",
         "On the Example Town service page, list every brand and system type you actually "
         "serve — for example, central air, heat pump, and ductless mini-split, by brand — "
-        "and remove any brand or system type you do not serve. Fixing this item is worth 4 "
+        "and remove any brand or system type you do not serve. Fixing this item is worth 2 "
         "points. " + DEV + "publish the list on the service page."),
+    "C5.3": (
+        "The website and listings do not state 24-hour or 24/7 service, although the hours "
+        "page mentions emergency calls. Source: " + WEBSITE + ". Status: Fail.",
+        "Shoppers with a broken system at night ask for 24-hour service, and an agent can "
+        "only say a firm offers it if the website or a listing states it.",
+        "If you offer 24-hour or 24/7 service, say so in those words on the website and on "
+        "your Google listing. Do not state it if you do not offer it. Fixing this item is "
+        "worth 1 point. " + DEV + "add the statement."),
     "C3.1": (
         "No applicable state licence number is published on the website or the Example Town "
         "service page. No Texas licence number was found. Source: " + WEBSITE + " and " + SP +
@@ -601,16 +628,16 @@ FIXES = {
         "and the home page — for a Texas HVAC contractor, the TDLR A/C contractor licence "
         "number (TACLA or TACLB) — exactly as it appears on the licence, and keep the same "
         "number everywhere it appears. Do not publish a different number on different pages. "
-        "Fixing this item is worth 7 points. " + DEV + "publish the number on the service page."),
+        "Fixing this item is worth 3 points. " + DEV + "publish the number on the service page."),
     "G6.3": (
-        "No Yelp listing was found for " + FIRM + " after the full listing search. The "
+        "No Yelp listing was found for " + FIRM + " through the Yelp Places API. The "
         "Google Business Profile (G6.1) and the Meta place " + META_PLACE_ID + " (G6.2) "
         "match. Source: Yelp search, " + DATE_PERFORMED + ". Status: Fail.",
         "Shopping Agents read listings outside your website to confirm you are a real, "
         "active firm with the same name and phone. Yelp is one of the sources they draw on; "
         "with no Yelp listing, an agent that uses Yelp cannot find you there.",
         "Create or claim your Yelp listing with the same name (" + FIRM + "), phone (" +
-        PHONE + ") and category as your website. Fixing this item is worth 1 point. This "
+        PHONE + ") and category as your website. Fixing this item is worth 2 points. This "
         "is listing work, not a website change."),
     "C3.3": (
         "No statement that the firm is insured was found on the pages read. Source: " +
@@ -630,7 +657,7 @@ FIXES = {
         "Publish the diagnostic fee in dollars on the repair page, state free-estimate "
         "status for install and for repair separately, and give staff the same fee and "
         "warranty terms on the phone as on the website, with quotes in writing before work. "
-        "Fixing this item is worth 6 points. " + DEV + "publish the fee on the repair page."),
+        "Fixing this item is worth 7 points. " + DEV + "publish the fee on the repair page."),
     "C4.3": (
         "The website does not state, separately, whether an install estimate is free or "
         "charged. Source: " + SP + ". Status: Fail.",
@@ -639,7 +666,7 @@ FIXES = {
         "unanswered.",
         "On the Example Town service page, state separately whether an install estimate is "
         "free or charged — for example, “Install estimates: free” — as its own line, "
-        "separate from the repair estimate. Fixing this item is worth 3 points. " + DEV +
+        "separate from the repair estimate. Fixing this item is worth 1 point. " + DEV +
         "publish the line on the service page."),
     "C4.4": (
         "The website does not state, separately, whether a repair estimate is free or "
@@ -649,7 +676,7 @@ FIXES = {
         "unanswered.",
         "On the Example Town service page, state separately whether a repair estimate is "
         "free or charged — for example, “Repair estimates: free” — as its own line, "
-        "separate from the install estimate. Fixing this item is worth 3 points. " + DEV +
+        "separate from the install estimate. Fixing this item is worth 1 point. " + DEV +
         "publish the line on the service page."),
     "C4.5": (
         "The website does not mention financing or payment plans on any page read. Source: "
@@ -659,7 +686,7 @@ FIXES = {
         "If you offer financing or payment plans, state it on the website — for example, "
         "“Financing available through [finance partner]; ask us about monthly payments.” "
         "Do not state financing you do not offer. Utility and tax rebates are a separate "
-        "suggestion (Section 6). Fixing this item is worth 2 points. " + DEV +
+        "suggestion (Section 6). Fixing this item is worth 5 points. " + DEV +
         "add the statement."),
     "C4.6": (
         "The Example Town service page states new-system parts 10 years / manufacturer, but "
@@ -673,7 +700,7 @@ FIXES = {
         "1. Parts (or manufacturer equipment): __ years<br>"
         "2. Labour: __ years<br>"
         "Use the real numbers, for example “Parts: 10 years (manufacturer). Labour: 2 years "
-        "(" + FIRM + ").” Fixing this item is worth 2 points. Other warranty details — "
+        "(" + FIRM + ").” Fixing this item is worth 1 point. Other warranty details — "
         "repair warranty, registration, transfer to a new owner, and how to claim — are "
         "optional, and are suggested in Section 6. If you do not publish to your website "
         "yourself, ask your website developer to publish the warranty on the service page."),
@@ -685,7 +712,7 @@ FIXES = {
         "conflicting year leaves the match uncertain.",
         "Publish one founding year on the website, and state the business lineage through "
         "any rebrand or rename, so the old and new names map to the same firm. Keep the same "
-        "year and lineage on the website and listings. Fixing this item is worth 3 points. "
+        "year and lineage on the website and listings. Fixing this item is worth 8 points. "
         + DEV + "publish the year and lineage on the website."),
     "C7.2": (
         "The service, the town and ZIP, the unique primary phone, and the hours on the home "
@@ -704,7 +731,7 @@ FIXES = {
         "developer needs to render the facts on the server or add them as plain HTML in the "
         "page. Keep the JavaScript version for users; the plain HTML is what AI Sharc "
         "checks, and what a shopping agent that does not run scripts can read. Fixing this "
-        "item is worth 3 points."),
+        "item is worth 7 points."),
     "C7.3": (
         "No LocalBusiness or HVACBusiness JSON-LD was found on the home page or the Example "
         "Town service page. Source: " + WEBSITE + " and " + SP + ". Status: Fail.",
@@ -715,7 +742,7 @@ FIXES = {
         "Add a LocalBusiness (or HVACBusiness) JSON-LD block to the home page and the "
         "Example Town service page, naming the firm, the unique primary phone, the address, "
         "the area served, and the opening hours, matching the visible page exactly. Fixing "
-        "this item is worth 5 points. Sample block for your implementer to adapt — replace "
+        "this item is worth 3 points. Sample block for your implementer to adapt — replace "
         "every [PLACEHOLDER] with your firm's own details, and do not publish it with the "
         "placeholders still in it. AI Sharc does not put this code on your site; that is "
         "for you or your own implementer."),
@@ -732,7 +759,7 @@ FIXES = {
         "that lists the home page and the Example Town service page — for example, generate "
         "it with the free online generator at XML-Sitemaps.com (free for up to 500 pages) — "
         "keep it valid, record the lastmod date for each page, and regenerate or update it "
-        "whenever a service page is added or changed. Fixing this item is worth 2 points."),
+        "whenever a service page is added or changed. Fixing this item is worth 1 point."),
 }
 
 JSONLD = """<script type="application/ld+json">
@@ -754,14 +781,13 @@ JSONLD = """<script type="application/ld+json">
 </script>"""
 
 C32 = (
-    "Website claims BBB A+, while bbb.org shows B, unaccredited, for " + FIRM +
-    ". Status: Suggested. Source: bbb.org profile and " + WEBSITE + ".",
-    "A trust claim that cannot be read on bbb.org itself does not count as independently "
-    "verified trust, and a claim that conflicts with bbb.org hurts more than a blank.",
-    "Correct the website claim to match bbb.org, or improve the BBB profile and then update "
-    "the website, until they match. Do not claim A+ while bbb.org shows B. If the business "
-    "does not show up on BBB, add it for free at https://www.bbb.org/get-listed. " + DEV +
-    "correct the claim on the website.")
+    "AI Sharc does not read bbb.org (from Audit Specification v2.19). Status: Not checked — "
+    "suggested. Source: none.",
+    "Some customers check the Better Business Bureau before hiring, and an unanswered "
+    "complaint there can cost a job even though it does not change your grade.",
+    "Review and respond to any complaints on your BBB profile, and keep any BBB claim on "
+    "your website the same as bbb.org shows. If the business is not on BBB, it can be added "
+    "for free at https://www.bbb.org/get-listed.")
 
 LLMS = ("<br># [FIRM NAME] — llms.txt<br># Services and service area, in plain words, for AI "
         "shopping agents.<br><br>## Services<br>- AC installation and replacement<br>- AC "
@@ -769,7 +795,7 @@ LLMS = ("<br># [FIRM NAME] — llms.txt<br># Services and service area, in plain
         "ZIP]<br>- [ADDITIONAL TOWN, ZIP]<br><br>## Contact<br>- Phone: [PHONE]<br>- Website: "
         "[WEBSITE]")
 
-# (name, suggestion html, observed?) — S1 to S16, Spec 9.
+# (name, suggestion html, observed?) — S1 to S18 plus the three 0-point Items, Spec 9.
 SUGGESTIONS = [
     ("Booking and quote route",
      "Put verbiage on the website that explains exactly how to get a quote or book an "
@@ -859,6 +885,23 @@ SUGGESTIONS = [
      "Business Profile, Bing Places, Apple Business Connect and Yelp listings. AI Sharc "
      "cannot yet read listing service areas automatically, so this stays a suggestion "
      "until it can.", False),
+    ("Facebook pages",
+     "Your Meta place (Facebook page, Meta place " + META_PLACE_ID + ") shows your unique "
+     "primary phone, but your website does not link to it. Add a link to your Facebook page "
+     "on the website (for example in the footer), so a Shopping Agent can tie the page to "
+     "your business.", False),
+    ("Ratings agree across sources",
+     "Your website says 4.9 stars, while your Google profile shows 4.6 on 1,234 reviews. Show "
+     "the same figure as your Google profile, with the platform and count, or link to the "
+     "profile instead of quoting a number.", False),
+    ("One unique primary phone number everywhere (C6.1, worth no points)",
+     "Your website, Google, Meta and Yelp show the same phone number, " + PHONE + ". Keep "
+     "it that way when you change numbers.", True),
+    ("Exact name (G1, worth no points)",
+     "Your business name is the same on your website and listings. Keep it identical "
+     "everywhere, including after any rebrand.", True),
+    ("Meta place matches (G6.2, worth no points)",
+     "Your Meta place matches your name, phone and category. Keep it current.", True),
 ]
 
 
@@ -874,7 +917,12 @@ def final(sc):
     for n, (name, _) in enumerate(CATEGORIES, 1):
         out.append(bar_row(n, name, sc))
         for code, cat, label, pts, ok in ITEMS:
-            if cat != name:
+            if cat != name or code in ZERO_POINT:
+                continue
+            if code in UNREAD_OUR_SIDE:
+                out.append('<tr><td class="item">%s</td><td class="pts">%d of %d points</td>'
+                           '<td class="res suggested">We could not check this</td></tr>'
+                           % (esc(label), 0, pts))
                 continue
             out.append('<tr><td class="item">%s</td><td class="pts">%d of %d points</td>'
                        '<td class="res %s">%s</td></tr>'
@@ -886,18 +934,23 @@ def final(sc):
                'HEALTH AUDIT</h2><p class="muted">Suggested fixes for every failed item, in '
                'Category order. Each fix names the failed item, what was found, why it '
                'matters, and the exact fix — and the points the item is worth. Categories with '
-               'no failed items are marked ‘No fixes needed.’ The Ranking Suggestion C3.2 BBB '
-               'accreditation and rating consistent with bbb.org carries no points. Item '
-               'results for this example are dummy data, built from the 3 November 2026 '
-               'example fix list and scored on points allocation v3 (Audit Specification '
-               'v2.15); the results for the items new in v2.14 are illustrative.</p></div>')
+               'no failed items are marked ‘No fixes needed.’ An item we could not check '
+               'for a reason on our side is listed with what happened; there is nothing for '
+               'you to fix. The Ranking Suggestion C3.2 BBB carries no points. Item results '
+               'for this example are dummy data, scored on points allocation v5 (Audit '
+               'Specification v2.34).</p></div>')
     for n, (name, _) in enumerate(CATEGORIES, 1):
         e, a = sc.cat[name]
         out.append('<div class="card"><h2 class="cat">Category %d — %s — %d of %d points</h2>'
                    % (n, name, e, a))
-        failed = [i for i in ITEMS if i[1] == name and not i[4]]
+        failed = [i for i in ITEMS if i[1] == name and not i[4] and i[0] not in ZERO_POINT
+                  and i[0] not in UNREAD_OUR_SIDE]
+        unread = [i for i in ITEMS if i[1] == name and i[0] in UNREAD_OUR_SIDE]
         if not failed:
             out.append('<p class="muted">No fixes needed.</p>')
+        for code, cat, label, pts, ok in unread:
+            out.append('<h3 class="issue">• ' + esc(label) + ' — we could not check this</h3>'
+                       '<p class="muted">' + esc(UNREAD_OUR_SIDE[code]) + '</p>')
         for code, cat, label, pts, ok in failed:
             finding, why, fix = FIXES[code]
             head_label = label.split(" — ")[0] if code in ("C3.1", "G6.3") else label
@@ -927,7 +980,8 @@ def final(sc):
                'will move with customer location, requests, and the competitor set. The '
                'ranking suggestions below do NOT count toward your %d/100 score or %s grade; '
                'they are advice on converting a recommendation into a job, marked COMPLETE or '
-               'SUGGESTED only where checked, and they are not scored.</p><div class="card">'
+               'SUGGESTED only where checked, and they are not scored. The last three are '
+               'items that carry no points.</p><div class="card">'
                '<table class="ranking-suggestions">' % (sc.total, sc.grade))
     for name, text, observed in SUGGESTIONS:
         out.append('<tr><td class="name">%s</td><td class="check">%s</td><td class="res %s">'
@@ -940,11 +994,12 @@ def final(sc):
                '<div style="height:10px"></div><p class="reviewstars"><span class="stars">'
                '★★★★★</span> <span class="reviewdetail">4.6 on 1,234 reviews (Google)</span>'
                '</p><p class="muted">Included in every after-payment report, even when no '
-               'complaint pattern is found. This analysis is evidence for the Reputation '
-               'complaint-pattern item; it does not create new issues.</p>'
+               'complaint pattern is found. This analysis is advice only: it does not change '
+               'your points or create new issues.</p>'
                '<table class="review"><tr><th>Review result</th><th>Detail</th></tr>'
                '<tr><td class="lbl">Rating and review count</td><td>4.6 on 1,234 reviews '
-               '(Google profile; website claims 4.9, which conflicts)</td></tr>'
+               '(Google profile; website claims 4.9 — see the suggestion “Ratings agree '
+               'across sources”)</td></tr>'
                '<tr><td class="lbl">Recurring complaint pattern</td><td>No pattern found — '
                'occasional price comments, each answered, no recurring unaddressed theme in '
                '1,234 reviews</td></tr><tr><td class="lbl">Positive themes</td><td>Prompt '
@@ -965,7 +1020,7 @@ def main():
     ap.add_argument("--out", default=OUT_DEFAULT)
     ap.add_argument("--html-only", action="store_true")
     ap.add_argument("--flag", choices=["no-readable-website", "identity-not-confirmed",
-                                       "area-not-confirmed"])
+                                       "strong-listing"])
     ap.add_argument("--reason", default="NO-WEBSITE", choices=sorted(ACCESS_REASONS))
     args = ap.parse_args()
     flags = {}
@@ -973,11 +1028,10 @@ def main():
         flags["no-readable-website"] = args.reason
     elif args.flag == "identity-not-confirmed":
         flags["identity-not-confirmed"] = True
-    elif args.flag == "area-not-confirmed":
-        # C2.1 fails; the area cap (Spec v2.15 s.8) keeps the grade at C or below.
-        flags["area-not-confirmed"] = True
-        ITEMS[:] = [(c, cat, lab, pts, False if c == "C2.1" else ok)
-                    for c, cat, lab, pts, ok in ITEMS]
+    elif args.flag == "strong-listing":
+        # No readable website, Google listing 4.5+ on 100+ reviews (Spec v2.25): grade C.
+        flags["no-readable-website"] = args.reason
+        flags["strong-listing"] = True
     if flags and os.path.abspath(args.out) == os.path.abspath(OUT_DEFAULT):
         sys.exit("--flag variants are test renders; pass --out to a scratch folder")
     sc = Score(flags)
