@@ -39,7 +39,7 @@ fix list. Built for home-trade contractors; the Preliminary card is free, always
 <img src="assets/img/home-hero.jpg" alt="A contractor sees which HVAC companies an AI assistant recommends for his service area"></div>
 <p class="note">Example image.</p>
 </div>
-</div></section>''')
+</div></section>'''
 home_body += '''<section class="statband"><div class="wrap">
 <h2>This is what your customers are already doing</h2>
 <p class="statband-lead">Every number carries its source. Full articles in <a href="digest/index.html">The Digest</a>.</p>

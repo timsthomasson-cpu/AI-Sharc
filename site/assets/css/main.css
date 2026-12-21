@@ -120,7 +120,8 @@ details .a{padding:0 18px 16px;color:#43566b;}
 .hero-light-img .img-backdrop{position:absolute;top:16px;left:16px;right:0;bottom:0;background:#E6FAF8;border-radius:14px}
 .hero-light-img img{position:relative;width:100%;border-radius:14px;box-shadow:0 24px 48px rgba(15,42,66,.14);display:block}
 .hero-light-img .note{font-size:.78rem;color:#8092a3;margin:10px 0 0}
-.hero-light .cta-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.hero-light .cta-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.hero-light .cta-row .btn{padding:12px 18px;font-size:.97rem;white-space:nowrap}
 @media (max-width:840px){.hero-light{grid-template-columns:1fr;gap:30px;padding:40px 0 36px}.hero-light h1{font-size:2.1rem}}
 
 /* --- stat band (dark, big teal numbers) --- */
