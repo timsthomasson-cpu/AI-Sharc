@@ -8,6 +8,9 @@ shared-phone rules (RUN_TASK=match_recheck). Tim 2026-12-20: "show me the list" 
    (Places text search, firm_lookup.classify) and judged by firm_lookup.holder() (v2.32): same Google place ID
    stands; a website or phone match with different names is listed as 'would not merge'.
 Each line starts with "RECHECK " followed by JSON.
+
+Spec v2.34 (Tim 2026-12-21): with RUN_NAME_RULE=v2.34 the session uses the soft TF-IDF name score
+(aisharc.name_rule) before the rule is switched on for everyone, and unlinked mentions that would now link are listed too.
 """
 import json
 import os
@@ -19,12 +22,13 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
 
-def mentions(cur):
+def mentions(cur, include_unlinked=False):
     """One call per distinct (name, phone, website, area, firm), so no single statement runs long."""
     cur.execute("""select a.name_as_given, a.phone_as_given, a.website_as_given, r.town_zip, split_part(r.query_id, '-', 1),
                           a.firm_id, f.name, count(*), min(a.run_id)
-                     from agent_run_firms a join agent_runs r using (run_id) join firms f on f.firm_id = a.firm_id
-                    where a.firm_id is not null group by 1, 2, 3, 4, 5, 6, 7""")
+                     from agent_run_firms a join agent_runs r using (run_id) left join firms f on f.firm_id = a.firm_id
+                    where (a.firm_id is not null or %s) and coalesce(a.name_as_given, '') <> ''
+                    group by 1, 2, 3, 4, 5, 6, 7""", (include_unlinked,))
     out = []
     for name, phone, site, tz, trade, cur_fid, cur_name, n, run in cur.fetchall():
         cur.execute("select firm_id, status, rung from public.match_agent_mention(%s, %s, %s, null, %s, %s)",
@@ -80,8 +84,12 @@ def main():
     from db import connect
     from aisharc_harness.evidence import google_places as GP
     key = GP.api_key()
+    rule = os.environ.get("RUN_NAME_RULE", "").strip()
     with connect() as con, con.cursor() as cur:
-        rows = mentions(cur)
+        if rule:
+            cur.execute("select set_config('aisharc.name_rule', %s, false)", (rule,))
+            print("name rule for this re-check: %s" % rule)
+        rows = mentions(cur, include_unlinked=bool(rule))
         if key:
             rows += merges(cur, key)
         else:
