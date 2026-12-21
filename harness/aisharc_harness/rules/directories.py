@@ -24,7 +24,7 @@ DIRECTORY_HOSTS = (
     "besthvacrepairservicesnearme.net",   # a lead page recorded as Houston AC & Heating Services' website
     # contractor directory pages accepted by mistake in the OpenAI test (v2.31) and the Google-listing test (v2.33)
     "pros411.com", "curbwaste.com", "nears.me", "contractorsestimates.com",
-    "usmapid.org", "usmapinformation.com",
+    "usmapid.org", "usmapinformation.com", "all.biz",
     "ciwebgroup.com",                     # web designer's development copies (Rice Brothers, v2.31)
     # review, lead and directory sites
     "yelp.com", "yellowpages.com", "bbb.org", "angi.com", "angieslist.com", "homeadvisor.com",
