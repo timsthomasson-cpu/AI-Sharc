@@ -76,11 +76,15 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-SPEC_VERSION = "2.35"
+SPEC_VERSION = "2.36"
 # Spec v2.35 s.8 (Tim 2026-12-21): Items with an AI Sharc-side read gap are left out of the score; the
 # total is scaled to 100 over the points checked, and an audit with more than this many points
 # unchecked is unverified (UNCHECKED-OVER-25).
 UNCHECKED_LIMIT = 25
+# Spec v2.36 s.4.3 rule 2c (Tim 2026-12-22): an Item with an AI Sharc-side gap first takes the firm's last good
+# reading of it from the last 45 days (evidence["carried_over"] = {item_id: {"result", "date", "note"}}).
+CARRY_OVER_DAYS = 45
+CARRY_PREFIX = "Carried over from the audit of %s (not re-checked today): "
 UNCHECKED_REASON = "UNCHECKED-OVER-25"
 
 # ---------------------------------------------------------------------------
@@ -1044,10 +1048,10 @@ def check_c31_licence(ev: Dict[str, Any], defs: Definitions) -> Row:
     if not reg.get("accessible", True):
         # Spec v2.33 amendment (Tim 2026-12-20): AI Sharc's inability to read a reference
         # register never lowers a firm's grade. With no previous reading of the same licence
-        # in the last 30 days, the published licence is recorded as not verified, not deducted.
+        # in the last 45 days, the published licence is recorded as not verified, not deducted.
         return _item("C3.1", PASS_WITH_WARNING,
                      "Licence %s published; the register could not be read (%s) and there is no "
-                     "reading from the last 30 days, so it is not verified and not deducted."
+                     "reading from the last 45 days, so it is not verified and not deducted."
                      % (lic.get("number", ""), reg.get("reason", "")), defs)
     if reg.get("previous_reading"):
         prev = reg["previous_reading"]
@@ -2345,6 +2349,21 @@ def _category_rows(item_rows: List[Row], result: "AuditResult",
     return rows, seq
 
 
+def _carried_over(row: "Row", item_id: str, carried: Dict[str, Any], defs: "Definitions") -> "Row":
+    """Spec v2.36 s.4.3 rule 2c: the firm's last good reading of the Item (no read gap, last 45 days),
+    scored as it was and dated; the row unchanged when there is none. A carried-over reading is never
+    carried over again (the lookup skips rows whose evidence starts with the carry-over prefix)."""
+    c = carried.get(item_id) or {}
+    if not c.get("result") or c["result"] not in (PASS, PASS_WITH_WARNING, MISSING, CONFLICT) \
+            or (c.get("note") or "").startswith("Carried over from"):
+        return row
+    new = _item(item_id, c["result"], (CARRY_PREFIX % c.get("date", "?")) + (c.get("note") or ""), defs)
+    new.seq = row.seq
+    new.gap_side = None
+    new.gap_reason = None
+    return new
+
+
 def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
                 evidence: Dict[str, Any], defs: Definitions,
                 spec_version: str = SPEC_VERSION) -> AuditResult:
@@ -2422,6 +2441,8 @@ def score_audit(firm: str, query: str, town_zip: str, date_checked: str,
             row = ITEM_CHECKS[item_id](items_ev.get(item_id, {}) or {}, defs)
         row.seq = seq
         classify_read_gap(row, reason if nrw else None)
+        if spec_version >= "2.36" and row.gap_side == GAP_AISHARC:
+            row = _carried_over(row, item_id, evidence.get("carried_over") or {}, defs)
         item_rows.append(row)
     rows.extend(item_rows)
 

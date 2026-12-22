@@ -35,3 +35,46 @@ def test_logo_initials_skipped_for_title_with_firm_name():
     name, method = RA.site_name_from_html(html, "https://www.johnmooreservices.com/service-area/seabrook-ac-repair/",
                                           "John Moore Services")
     assert name == "John Moore Services", (name, method)
+
+
+def test_cloudflare_error_page_is_a_failed_read_not_a_name():
+    from aisharc_harness.evidence import fetchers as F
+    html = "<html><head><title>Cloudflare 5XX Level Error</title></head><body>Error 522</body></html>"
+    assert F.is_challenge_page(html)
+    assert RA.is_placeholder_name("Cloudflare 5XX Level Error")
+
+
+def test_core_name_before_suffix_names_the_firm():
+    firm = {"name": "Air Quality Express - Duct Cleaning Houston"}
+    assert RA.names_firm_core(firm, "Welcome to Air Quality Express. Call (832) 781-0105.")
+    assert not RA.names_firm_core(firm, "Welcome to Quality Duct Pros.")
+    assert not RA.names_firm_core({"name": "Acme - Houston"}, "Acme is great")  # one word core is not enough
+
+
+def test_near_empty_page_uses_second_network_read(monkeypatch):
+    from aisharc_harness.evidence import fetchers as F
+
+    class Resp:
+        status_code = 200
+        url = "https://example-firm.com/"
+        text = "<html><body>Loading</body></html>"
+    monkeypatch.setattr(F.requests, "get", lambda *a, **k: Resp())
+    full = "<html><body>" + "Example Firm air conditioning repair in Houston. " * 60 + "</body></html>"
+    monkeypatch.setattr(F, "_second_network",
+                        lambda url, failure: F.Evidence("website-pc-playwright", url, "2026-12-22", exact=full,
+                                                        accessible=True))
+    ev = F.fetch_url("https://example-firm.com/")
+    assert ev.accessible and ev.method == "website-pc-playwright"
+
+
+def test_server_error_is_no_response_without_second_read(monkeypatch):
+    from aisharc_harness.evidence import fetchers as F
+
+    class Resp:
+        status_code = 522
+        url = "https://example-firm.com/"
+        text = "error"
+    monkeypatch.setattr(F.requests, "get", lambda *a, **k: Resp())
+    monkeypatch.setattr(F, "_second_network", lambda url, failure: None)
+    ev = F.fetch_url("https://example-firm.com/")
+    assert not ev.accessible and ev.reason.startswith("[NO-RESPONSE]")

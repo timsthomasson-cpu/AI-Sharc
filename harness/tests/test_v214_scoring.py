@@ -282,7 +282,7 @@ class TestAllocation(unittest.TestCase):
         self.assertEqual(r.grade, "A")
         self.assertEqual(r.passed_items, 31)
         self.assertEqual(r.high_issues, 0)
-        self.assertEqual(r.spec_version, "2.35")
+        self.assertEqual(r.spec_version, "2.36")
         self.assertEqual(r.flags, [])
 
 

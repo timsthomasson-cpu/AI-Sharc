@@ -18,6 +18,8 @@ Usage:
   firm_registry.py --query-id hvac-houston-77002-t2 --firm-ids tempertech,ethanclark --out f.json
 """
 import argparse
+import datetime
+import hashlib
 import json
 import os
 import re
@@ -99,14 +101,14 @@ def attach_website_search(cur, reg):
 
 def attach_licence_readings(cur, reg):
     """Spec v2.33 amendment (Tim 2026-12-20): each firm's last real reading of its licence in the state register
-    (C3.1 read against the register, not itself a carried-over reading) from the last 30 days, used when the
+    (C3.1 read against the register, not itself a carried-over reading) from the last 45 days (Spec v2.36; 30 until v2.35), used when the
     register cannot be read during the audit."""
     ids = [f["firm_id"] for f in reg["firms"]]
     cur.execute("""select distinct on (a.firm_id) a.firm_id, a.checked_at::date,
                           substring(r.evidence_note from 'Licence ([A-Za-z0-9-]+) '),
                           r.evidence_note ~ '(published and active|Current) in the register'
                      from audit_rows r join audits a on a.audit_id = r.audit_id
-                    where a.firm_id = any(%s) and r.item like 'C3.1%%' and a.checked_at > now() - interval '30 days'
+                    where a.firm_id = any(%s) and r.item like 'C3.1%%' and a.checked_at > now() - interval '45 days'
                       and r.evidence_note !~ 'last reading|could not be read'
                       and r.evidence_note ~ '(published and active|Current) in the register|register does not show it active'
                     order by a.firm_id, a.checked_at desc""", (ids,))
@@ -185,14 +187,43 @@ def _with_google_id(cur, ids):
     return {r[0] for r in cur.fetchall()}
 
 
+MONTHLY_SPLIT = 30
+OVERDUE_DAYS = 35
+
+
+def monthly_slot(day):
+    """Spec v2.36 s.13: tonight's thirtieth of the firm list. The slot runs through 0..29 by date, so every
+    firm comes up once every 30 days, whatever the month's length."""
+    return day.toordinal() % MONTHLY_SPLIT
+
+
+def firm_slot(firm_id):
+    return int(hashlib.sha1(firm_id.encode("utf-8")).hexdigest(), 16) % MONTHLY_SPLIT
+
+
+def monthly_selection(firm_ids, latest, day):
+    """Firms whose fixed slot is tonight's, plus any firm never audited or whose latest audit (latest: firm_id ->
+    checked_at) is more than 35 days old."""
+    slot = monthly_slot(day)
+    cutoff = datetime.datetime.combine(day, datetime.time(0), datetime.timezone.utc) - datetime.timedelta(days=OVERDUE_DAYS)
+    out = set()
+    for fid in firm_ids:
+        last = latest.get(fid)
+        if firm_slot(fid) == slot or last is None or last < cutoff:
+            out.add(fid)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--query-id", required=True)
     ap.add_argument("--firm-ids", default="", help="comma-separated firm_ids; default: every firm the query's runs named")
-    ap.add_argument("--scope", default="named", choices=("named", "all_audited"),
+    ap.add_argument("--scope", default="named", choices=("named", "all_audited", "monthly"),
                     help="named (default): firms the query's runs named; all_audited: also every firm already "
                          "audited under any task of the same trade, town and ZIP (Tim, 2026-12-09: all pilot "
-                         "firms, so ranked and unranked firms can be compared)")
+                         "firms, so ranked and unranked firms can be compared); monthly: of those, tonight's thirtieth by a "
+                         "fixed split plus any firm whose latest audit is more than 35 days old (Spec v2.36 s.13)")
+    ap.add_argument("--date", default="", help="YYYY-MM-DD for the monthly split (default: today, UTC)")
     ap.add_argument("--batch", default="", help="k/n: only the k-th of n equal slices of the firm list, by firm_id")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
@@ -218,7 +249,7 @@ def main():
                         "join agent_runs r on r.run_id = m.run_id where r.query_id = any(%%s) order by f.firm_id" % cols,
                         (qids,))
         rows = cur.fetchall()
-        if args.scope == "all_audited" and not args.firm_ids:
+        if args.scope in ("all_audited", "monthly") and not args.firm_ids:
             prefix = args.query_id[:-1]  # <trade>-<town>-<zip>-t
             cur.execute("select distinct %s from firms f join audits a on a.firm_id = f.firm_id "
                         "where a.query_id like %%s order by f.firm_id" % cols, (prefix + "%",))
@@ -227,6 +258,15 @@ def main():
             rows = sorted(rows + extra, key=lambda r: r[0])
             print("scope all_audited: %d named by the query's runs + %d more already audited under %s*"
                   % (len(have), len(extra), prefix))
+            if args.scope == "monthly":
+                cur.execute("select firm_id, max(checked_at) from audits where query_id like %s group by firm_id",
+                            (prefix + "%",))
+                latest = {r[0]: r[1] for r in cur.fetchall()}
+                day = (datetime.date.fromisoformat(args.date) if args.date
+                       else datetime.datetime.now(datetime.timezone.utc).date())
+                picked = monthly_selection([r[0] for r in rows], latest, day)
+                rows = [r for r in rows if r[0] in picked]
+                print("scope monthly %s: %d firms (slot %d of 30, plus overdue)" % (day, len(rows), monthly_slot(day)))
         if args.batch:
             k, n = (int(x) for x in args.batch.split("/"))
             if not 1 <= k <= n:
