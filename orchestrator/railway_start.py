@@ -176,6 +176,9 @@ def run(query_id):
              + (["--scope", scope] if scope and not ids else [])
              + (["--batch", batch] if batch and not ids else []),
              [py, os.path.join(HERE, "run_query.py"), "--registry", registry, "--out-dir", out_dir, "--resume"],
+             # Spec v2.35 amendment (Tim 2026-12-22): a sharp drop against the last audit is re-read first.
+             [py, os.path.join(HERE, "recheck_drops.py"), "--registry", registry, "--out-dir", out_dir,
+              "--query-id", query_id],
              [py, os.path.join(HERE, "load_results.py"), "audits", out_dir]]
     for step in steps:
         print("running: %s" % " ".join(os.path.basename(s) if s.startswith("/") else s for s in step[1:]))

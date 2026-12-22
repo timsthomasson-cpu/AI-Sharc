@@ -550,6 +550,11 @@ def is_placeholder_name(name: str | None) -> bool:
         return True
     if re.search(r"\d", c) and len(re.findall(r"[A-Za-z]{2,}", c)) < 2:
         return True
+    # Initials are not a business name (22 Dec 2026: John Moore Services' logo text "JM" was taken as
+    # the website name, so the listings did not match and identity was not confirmed; Spec v2.35
+    # amendment, Tim 2026-12-22): one word of three letters or fewer is skipped and the next source tried.
+    if len(c.split()) == 1 and len(re.sub(r"[^A-Za-z]", "", c)) <= 3:
+        return True
     words = re.findall(r"[a-z/&]+", c.lower())
     return bool(words) and all(w in _GENERIC_TITLE_WORDS for w in words)
 
@@ -596,6 +601,10 @@ def site_name_from_html(html: str, url: str, firm_name: str) -> tuple:
     m = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.S | re.I)
     if m:
         title = F.html_to_text(m.group(1)).strip()
+        # A title segment that holds the firm's name is the business name
+        # ("Seabrook AC Repair | John Moore Services"; Spec v2.35 amendment).
+        if firm_name and norm_text(firm_name) and norm_text(firm_name) in norm_text(title):
+            return firm_name, "firm name in the page <title>"
         name = _clean_site_name(title, firm_name)
         if name and not is_placeholder_name(name) and not is_placeholder_name(title):
             return name, "page <title> first segment"
@@ -2720,7 +2729,13 @@ _PARKED_TEXT = re.compile(
 
 _PARKED_LEAD_TEXT = re.compile(
     r"parked domain,? buy it here|this domain is (?:actively )?listed for sale|"
-    r"no affiliation with (?:the )?prior owner|inquiries regarding domain purchase", re.I)
+    r"no affiliation with (?:the )?prior owner|inquiries regarding domain purchase|"
+    # A registrar's expired-domain page (22 Dec 2026: houstonhvacpros.co showed Namecheap's
+    # "Domain registration has expired ... renew it through your Namecheap account"): parked
+    # whatever its length (Spec v2.35 amendment, Tim 2026-12-22).
+    r"domain registration has expired|this domain (?:name )?(?:has )?expired|"
+    r"(?:domain|registration) (?:is )?pending renewal or (?:has )?(?:expired|deletion)|"
+    r"renew it through your \w+ account|expired domain parking", re.I)
 
 
 _PARKING_HOSTS = ("forsale.godaddy.com", "godaddy.com/forsale", "sedo.com", "afternic.com",
