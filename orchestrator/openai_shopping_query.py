@@ -83,6 +83,15 @@ def pick_model(cfg, provider):
     raise RuntimeError("none of %s is available to this key" % cfg["models"])
 
 
+def next_model(cfg, model, exc):
+    """The next model in the provider's list after one the API refused as model_not_found; None otherwise."""
+    if not (isinstance(exc, ApiError) and exc.code == 404 and "model_not_found" in (exc.detail or "")):
+        return None
+    models = cfg["models"]
+    i = models.index(model) if model in models else -1
+    return models[i + 1] if 0 <= i < len(models) - 1 else None
+
+
 def text_and_citations(resp):
     texts, cites = [], []
     for item in resp.get("output", []):
@@ -149,7 +158,19 @@ def main():
                 at = datetime.now(CENTRAL).replace(microsecond=0)
                 out, cites, resp, err = None, None, None, None
                 try:
-                    resp, use_location, _ = ask(cfg, model, text, history, prev, use_location)
+                    # 22 Dec 2026: the Meta key listed muse-spark-1.2 and 1.3 but answered model_not_found
+                    # for both, while muse-spark-1.1 worked. A listed model that is refused gives way to the
+                    # next one in the provider's list, for this and the remaining tasks.
+                    while True:
+                        try:
+                            resp, use_location, _ = ask(cfg, model, text, history, prev, use_location)
+                            break
+                        except ApiError as exc:
+                            nxt = next_model(cfg, model, exc)
+                            if nxt is None or turn != 0:
+                                raise
+                            print("%s refused model %s (model_not_found); using %s" % (provider, model, nxt))
+                            model = nxt
                     out, cites = text_and_citations(resp)
                     prev = resp.get("id")
                     history += [{"role": "user", "content": text}, {"role": "assistant", "content": out or ""}]
