@@ -190,7 +190,12 @@ def _no_answer(url: str, detail: str) -> Evidence:
 _CHALLENGE_TITLE_RE = re.compile(
     r"<title[^>]*>\s*(just a moment|one moment,? please|checking your browser|"
     r"attention required|please wait while we|verifying you are human|"
-    r"robot challenge|ddos-guard|security check)", re.I)
+    r"robot challenge|ddos-guard|security check|"
+    # Error pages served instead of the site (22 Dec 2026: John Moore Services' page was titled
+    # "Cloudflare 5XX Level Error" and that title was taken as the business name; Spec v2.35
+    # amendment of 22 Dec): a read failure, not the firm's page.
+    r"cloudflare 5xx|error 5\d\d|5\d\d (?:internal server error|bad gateway|service unavailable|"
+    r"gateway time-?out)|web server is (?:down|returning an unknown error)|origin (?:is )?unreachable)", re.I)
 _CHALLENGE_MARKERS = ("cf-chl", "challenge-platform", "sgcaptcha", "sg-captcha",
                       "/.well-known/sgcaptcha", "cf_chl_opt", "__cf_chl")
 
@@ -237,9 +242,25 @@ def fetch_url(url: str, timeout: int = TIMEOUT_S) -> Evidence:
                                 "(HTTP 200); not worked around" if challenge else
                                 "[BLOCKED] HTTP %d (blocked / rate-limited); "
                                 "not worked around" % resp.status_code))
+    if resp.status_code >= 500:
+        # A server error is a failed read on the audit server's side until a second network
+        # confirms it (Spec v2.35 amendment of 22 Dec): the second-network read is used when there is one.
+        second = _second_network(url, "blocked")
+        if second is not None and second.accessible:
+            return second
+        return Evidence("website-html", url, today(), accessible=False,
+                        reason="[NO-RESPONSE] HTTP %d from the site to the audit server; needs a read from a "
+                        "second network before it is called the firm's" % resp.status_code)
     if resp.status_code != 200:
         return Evidence("website-html", url, today(), accessible=False,
                         reason="HTTP %d" % resp.status_code)
+    if len(_body_text(resp.text) or "") < 150:
+        # A near-empty page where a second network read the full site (22 Dec 2026: airqualitytech.com
+        # came back near-empty to the audit server and was called WRONG-CONTENT, while Tim's computer read
+        # 5,121 characters of the firm's site that morning): the second-network read is used.
+        second = _second_network(url, "blocked")
+        if second is not None and second.accessible and len(_body_text(second.exact) or "") >= 1500:
+            return second
     return Evidence("website-html", resp.url, today(), exact=resp.text,
                     accessible=True)
 

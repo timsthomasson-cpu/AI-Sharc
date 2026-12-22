@@ -511,7 +511,7 @@ def _clean_site_name(candidate: str | None, firm_name: str) -> str | None:
 # and G6.1-G6.3 fail on a name the firm never used.
 _PLACEHOLDER_TITLE_RE = re.compile(
     r"^(just a moment|one moment,? please|checking your browser|please wait|"
-    r"attention required|robot challenge|access denied|"
+    r"attention required|robot challenge|access denied|cloudflare\b|"
     r"forbidden|403\b|404\b|500\b|502\b|503\b|page not found|not found|"
     r"site not found|website not found|error\b|coming soon|under construction|"
     r"account suspended|index of\b|domain .*for sale|this domain|"
@@ -2778,6 +2778,19 @@ def _reg_domain(url: str | None) -> str:
     return ".".join(parts[-2:]) if len(parts) >= 2 else host
 
 
+def names_firm_core(firm, text) -> bool:
+    """True when the page text names the firm: its full name, or the part before a ' - ' / ' | '
+    suffix ("Air Quality Express - Duct Cleaning Houston" -> "Air Quality Express"; Spec v2.35
+    amendment of 22 Dec), when that part has at least two words."""
+    name = (firm or {}).get("name") or ""
+    t = norm_text(text or "")
+    if not name or not t:
+        return False
+    cands = [name] + [name.split(sep, 1)[0] for sep in (" - ", " | ", " – ", " — ") if sep in name]
+    return any(norm_text(c) and len(c.split()) >= 2 and norm_text(c) in t for c in cands) or \
+        bool(norm_text(name) and norm_text(name) in t)
+
+
 def left_for_other_site(pages, website_url, firm) -> str:
     """Spec v2.27 s.4.1.1: the home page ended on another site. Returns
     'PARKED' (a domain-for-sale or parking host), 'WRONG-CONTENT' (another
@@ -2796,8 +2809,7 @@ def left_for_other_site(pages, website_url, firm) -> str:
     if any(is_parking_host(f) for f in off):
         return "PARKED"
     text = (pages or {}).get("home_text") or ""
-    name = (firm or {}).get("name") or ""
-    if name and norm_text(name) and norm_text(name) in norm_text(text):
+    if names_firm_core(firm, text):
         return ""
     phones = {norm_phone(p) for p in [(firm or {}).get("phone_recorded"), (firm or {}).get("phone")]} - {None}
     if phones and any(norm_phone(p) in phones for p in find_phones(text)):
@@ -2827,7 +2839,7 @@ def placeholder_or_empty(pages, firm) -> str:
     title = F.html_to_text(title.group(1)).strip() if title else ""
     name = (firm or {}).get("name") or ""
     phones = {norm_phone(p) for p in [(firm or {}).get("phone_recorded"), (firm or {}).get("phone")]} - {None}
-    names_firm = bool(name and norm_text(name) and norm_text(name) in norm_text(text)) or \
+    names_firm = names_firm_core(firm, text) or \
         bool(phones and any(norm_phone(p) in phones for p in find_phones(text)))
     if names_firm:
         return ""
