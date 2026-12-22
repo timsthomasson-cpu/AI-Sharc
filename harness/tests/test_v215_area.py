@@ -23,7 +23,7 @@ class TestAreaCap(unittest.TestCase):
     """The area cap applies to 2.15, 2.19 and 2.21 audits; it is retired for 2.25 audits (Spec v2.25 s.8)."""
 
     def test_version(self):
-        self.assertEqual(SPEC_VERSION, "2.35")
+        self.assertEqual(SPEC_VERSION, "2.36")
 
     def test_v225_has_no_area_cap(self):
         r = score_with_failures(["C2.1"])

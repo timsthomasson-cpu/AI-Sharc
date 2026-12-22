@@ -46,14 +46,15 @@ COLS = [("seq_no", "#"), ("stage", "Stage"), ("row_type", "Row type"), ("categor
         ("populates", "Populates"), ("gap_side", "Gap side"), ("gap_reason", "Gap reason")]
 TRADES = {"hvac": "HVAC", "plumbing": "Plumbing", "electrical": "Electrical", "roofing": "Roofing"}
 
-CURRENT_VERSION = "2.35"
+CURRENT_VERSION = "2.36"
 # Graded (non-historical) versions: v2.14 audits stay graded and ranked, without the v2.15 area cap,
 # until the firm is re-audited under v2.15 (Spec v2.15 §13); v2.15 audits stay graded on points
 # allocation v3 until the firm is re-audited under v2.19 (Spec v2.19 §13); v2.19 audits (no S17 row,
 # same points) stay graded until the firm is re-audited under v2.21 (Spec v2.21 §13).
-GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35")
+GRADED_VERSIONS = ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35", "2.36")
 HISTORICAL_VERSIONS = ("2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-ROW_COUNTS = {"2.35": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
+ROW_COUNTS = {"2.36": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
+              "2.35": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
               "2.29": (57, {"Category result": 7, "Item": 31, "Ranking Suggestion": 19}),
               "2.25": (57, {"Category result": 7, "Item": 32, "Ranking Suggestion": 18}),
               "2.21": (51, {"Category result": 7, "Item": 26, "Ranking Suggestion": 18}),

@@ -96,7 +96,7 @@ def run():
 
 def test_dummy_v214():
     r1, r2 = run()
-    assert r1.spec_version == "2.35"
+    assert r1.spec_version == "2.36"
     assert json.dumps(r1.as_dict(), sort_keys=True) == json.dumps(r2.as_dict(), sort_keys=True)
     assert r1.grade == EXPECTED["grade"] and r1.total_points == EXPECTED["points"], (r1.grade, r1.total_points)
     assert r1.high_issues == EXPECTED["high"] and r1.passed_items == EXPECTED["passed"]

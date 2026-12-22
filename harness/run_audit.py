@@ -291,7 +291,7 @@ def set_agent_context(vendor: str, product: str) -> None:
     Spec v2.14 s.13 (Tim, 2026-11-28): agent audits are retired, so a
     v2.14 audit is always the harness audit (AI Sharc / harness); any
     other Vendor/Product is rejected with ValueError."""
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35") and (
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35", "2.36") and (
             str(vendor).strip().lower() != HARNESS_VENDOR.lower()
             or str(product).strip().lower() != HARNESS_PRODUCT.lower()):
         raise ValueError(
@@ -299,7 +299,7 @@ def set_agent_context(vendor: str, product: str) -> None:
             "audits; a v2.14 audit is the harness audit (%s / %s)"
             % (vendor, product, HARNESS_VENDOR, HARNESS_PRODUCT))
     global VENDOR, PRODUCT
-    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35"):
+    if SPEC_VERSION in ("2.14", "2.15", "2.19", "2.21", "2.25", "2.29", "2.35", "2.36"):
         vendor, product = HARNESS_VENDOR, HARNESS_PRODUCT  # canonical spelling
     VENDOR = vendor
     PRODUCT = product
@@ -2430,7 +2430,7 @@ def build_evidence(firm: dict, disc: dict, run_date: str) -> tuple:
         if not reg.get("accessible", True) and prev.get("number") and \
                 norm_licence(prev["number"]) == norm_licence(licence_no):
             # Spec v2.33 amendment (Tim 2026-12-20): the register is unavailable, so the
-            # last real reading of the same licence (within 30 days) is used instead.
+            # last real reading of the same licence (within 45 days, Spec v2.36) is used instead.
             reg = {"accessible": True, "active": bool(prev.get("active")),
                    "previous_reading": prev.get("date"), "reason": reg.get("reason", ""),
                    "note": "previous reading of %s; register unavailable: %s"
@@ -3384,6 +3384,31 @@ def closure_check(firm: dict) -> dict | None:
             "checked_at": RUN_DATE}
 
 
+def carried_readings(firm_id: str, query_id: str) -> dict:
+    """Spec v2.36 s.4.3 rule 2c: {item_id: {result, date, note}} — the firm's latest Item rows with no read
+    gap from its audits of the same query in the last 45 days (never a row that was itself carried over).
+    Empty when DATABASE_URL is not set (tests, offline runs) or the database cannot be read."""
+    if not os.environ.get("DATABASE_URL") or not firm_id or not query_id:
+        return {}
+    try:
+        import psycopg
+        with psycopg.connect(os.environ["DATABASE_URL"]) as con, con.cursor() as cur:
+            cur.execute(
+                """select distinct on (split_part(r.item, ' ', 1)) split_part(r.item, ' ', 1), r.result,
+                          to_char(a.checked_at at time zone 'America/Chicago', 'DD Mon YYYY'), r.evidence_note
+                     from public.audits a join public.audit_rows r using (audit_id)
+                    where a.firm_id = %s and a.query_id = %s and r.row_type = 'Item'
+                      and a.spec_version in ('2.29', '2.35', '2.36') and not coalesce(a.unverified, false)
+                      and a.checked_at > now() - make_interval(days => %s)
+                      and r.gap_side is null and coalesce(r.evidence_note, '') not like 'Carried over from%%'
+                    order by split_part(r.item, ' ', 1), a.checked_at desc""",
+                (firm_id, query_id, 45))
+            return {code: {"result": res, "date": date, "note": note or ""} for code, res, date, note in cur.fetchall()}
+    except Exception as exc:  # noqa: BLE001 — the audit goes on without carry-over
+        print("carry-over lookup failed for %s: %s" % (firm_id, str(exc)[:200]))
+        return {}
+
+
 def run_all(firm_ids: list | None = None, resume: bool = False,
             out_root_override: str | None = None,
             firms_file: str = "firms.json",
@@ -3465,6 +3490,10 @@ def run_all(firm_ids: list | None = None, resume: bool = False,
             evidence, source_map, notes, pages, listing, gy = build_evidence(
                 firm, disc, RUN_DATE)
             delivery = check_delivery(pages, firm, RUN_DATE)
+            # Spec v2.36 s.4.3 rule 2c: the firm's last good readings from the last 45 days.
+            evidence["carried_over"] = carried_readings(
+                fid, build_query_id(derive_trade(firm), firm.get("town") or TOWN,
+                                    firm.get("town_zip") or ZIP, derive_task_number(firm, QUERY)))
             result = score_audit(firm["name"], QUERY, TOWN_ZIP, RUN_DATE,
                                  evidence, defs, spec_version=SPEC_VERSION)
             out_dir = os.path.join(out_root, fid)

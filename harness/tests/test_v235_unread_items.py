@@ -27,7 +27,7 @@ class TestScaledTotal(unittest.TestCase):
         self.assertEqual(scaled_total(1, 8), 13)        # 12.5 -> 13
 
     def test_version(self):
-        self.assertEqual(SPEC_VERSION, "2.35")
+        self.assertIn(SPEC_VERSION, ("2.35", "2.36"))
 
 
 class TestEngine(unittest.TestCase):
