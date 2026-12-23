@@ -8,16 +8,16 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of the v2.35 release, 2026-12-21)
+## Live revisions (as of 2026-12-23)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.35 (2026-12-21) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.35.md |
+| AI Sharc Audit Specification | v2.36 (2026-12-22, amended 2026-12-23) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.36.md |
 | Definition of Terms | Rev 8.9 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.9.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
-| Harness Overview | Rev 2 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev2.md |
+| Harness Overview | Rev 3 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev3.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
-| Shopping Query Prompt | v1, document revision 4 (2026-12-01) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
+| Shopping Query Prompt | v1, document revision 7 (2026-12-23) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
 | Shopping Query Return Template | Rev 8 (2026-11-21; still on Spec v2.10 — needs a v2.14 revision) | Governing (return format) | Agent-facing | shopping-query-return-template-rev8.md (text copy of .xlsx) |
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
@@ -67,6 +67,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-21 | Spec v2.35 (Tim: "yes" to scaling the total to 100 over the points checked and "yes" to no grade above 25 unchecked points; draft claude/spec-v2.35-draft-unread-items.md; released when Tim merges the release pull request): Items AI Sharc could not check on its own side cost no points; stamp '2.35'. Definition of Terms Rev 8.9, Field Mapping Rev 20 and Report Cards Rev 5 follow in the same release. Test-database migration spec_v2_35_unread_items. | Tim |
 | 2026-12-23 | Harness Overview Rev 1 added (Tim asked for it 2026-12-23): high-level description of the shopping agent queries, the audits, the tools in order of use, testing and reconciliation, and known gaps. No rule change. | Tim (requested; text for his review) |
 | 2026-12-23 | Spec v2.36 amendment (Tim: "fix Houston only rules", 2026-12-23; released when Tim merges the pull request): the website search and firm lookup use the firm's own area, within 50 miles, instead of the Houston area only. Harness Overview Rev 2 follows. No Item, point or band change. | Tim |
+| 2026-12-23 | Spec v2.36 amendment 2 (Tim, 2026-12-23): the shopping-query towns and their metro cities are place words when an agent's answer is matched to a firm; test-database migration spec_v2_36_place_words. Harness Overview Rev 3. The live table above now shows Spec v2.36 (released with PR #109 on 2026-12-22) and Shopping Query Prompt revision 7 (PR #112). | Tim |
 
 ## Open items
 
