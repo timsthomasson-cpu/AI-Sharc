@@ -4,7 +4,7 @@ Date: 2026-11-24 — approved by Tim 2026-11-24
 Revision 2: 2026-11-25 — matching follow-up and session rules added (Tim: "use the method that is the most reliable", 2026-11-25). The three task texts are unchanged; runs stay prompt version v1.
 Revision 3: 2026-11-28 — approved by Tim 2026-11-28. Outlier questions added after the matching follow-up, in Tim's wording (2026-11-28), to match Shopping Agent Observation Design Rev 19 §2.11; the session rule on follow-ups now names the two allowed follow-ups. The three task texts are unchanged; runs stay prompt version v1.
 Revision 4: 2026-12-01 — approved by Tim 2026-12-01; later the same day Tim added tasks 4 to 6 to his manual runs (Part C) ("I approve your suggestions for the shopping queries"; the original tasks kept). Part C added: three everyday-wording variants, tasks 4 to 6, run on the API agents beside tasks 1 to 3 (Spec v2.16 §3). Tasks 1 to 3 are unchanged and stay the control; runs stay prompt version v1.
-Revision 7: DRAFT 2026-12-23, not live until Tim approves it. Shopping queries move from Houston 77002 every night to five Texas ZIP codes in rotation (Spec v2.36 §3, decided by Tim 2026-12-22). Part D added: the nightly rotation, its date table, and the three passages that change in each agent's scheduled task. Part C: the location and area name follow the ZIP. The wording of the tasks is unchanged except for the town and ZIP; runs stay prompt version v1. Revisions 5 and 6 (nightly meta.ai and ChatGPT tasks) were not kept as live documents; Part D describes the nightly tasks as they run today.
+Revision 7: 2026-12-23 — approved by Tim 2026-12-23; the live tasks change on the first rotation night. Shopping queries move from Houston 77002 every night to five Texas ZIP codes in rotation (Spec v2.36 §3, decided by Tim 2026-12-22). Part D added: the nightly rotation, its date table, and the three passages that change in each agent's scheduled task. Part C: the location and area name follow the ZIP. The wording of the tasks is unchanged except for the town and ZIP; runs stay prompt version v1. Revisions 5 and 6 (nightly meta.ai and ChatGPT tasks) were not kept as live documents; Part D describes the nightly tasks as they run today.
 Based on: Muse Clean-Instance Shopping Query — Houston HVAC, Rev 1
 Changes from Muse Rev 1:
 - Each task now asks the agent to rank the firms. Muse gets "using Muse ranking". ChatGPT and meta.ai are asked for their own assessment, not a ranking copied from another site, and to say what the ranking is based on (Tim, 2026-11-24).
@@ -121,12 +121,12 @@ For another ZIP, tasks 4 and 6 use its own town (the API's user_location for tas
 | ZIP | Area name in task 5 | Why |
 |---|---|---|
 | 77002 | Downtown Houston | In use since 1 December 2026 |
-| 75024 | Legacy West, Plano | The best-known district in the ZIP |
-| 78230 | Vance Jackson, San Antonio | Neighbourhood in the ZIP, named for its main road |
+| 75024 | Plano, Texas | City name (Tim, 23 December 2026) |
+| 78230 | San Antonio, Texas | City name (Tim, 23 December 2026) |
 | 77833 | Washington County, Texas | Small town with no area name in common use, so its county |
 | 75961 | Nacogdoches County, Texas | Small town with no area name in common use, so its county |
 
-The names were chosen by Claude on 2026-12-23 at Tim's request. A ZIP added later has no task 5 until its area name is chosen.
+The two county names were chosen by Claude on 2026-12-23 at Tim's request. For Plano and San Antonio, tasks 5 and 6 name the same place in different words. A ZIP added later has no task 5 until its area name is chosen.
 
 Firms the variants name are matched to the firm list like any other run and are audited under task 2 (AC repair) of the same town and ZIP. No audit is run under a t4 to t6 query_id. The variants are an experiment for comparing wording; they never change a grade.
 

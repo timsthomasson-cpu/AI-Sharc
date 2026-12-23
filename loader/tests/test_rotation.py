@@ -44,8 +44,8 @@ class TestRotation(unittest.TestCase):
         for i in range(5):
             self.assertEqual(len(r.query_ids(r.START + timedelta(i))), 6)
         for qid, want in (("hvac-houston-77002-t5", "Best AC repair in Downtown Houston"),
-                          ("hvac-plano-75024-t5", "Best AC repair in Legacy West, Plano"),
-                          ("hvac-sanantonio-78230-t5", "Best AC repair in Vance Jackson, San Antonio"),
+                          ("hvac-plano-75024-t5", "Best AC repair in Plano, Texas"),
+                          ("hvac-sanantonio-78230-t5", "Best AC repair in San Antonio, Texas"),
                           ("hvac-brenham-77833-t5", "Best AC repair in Washington County, Texas"),
                           ("hvac-nacogdoches-75961-t5", "Best AC repair in Nacogdoches County, Texas")):
             self.assertEqual(b.expected_task("openai-api", qid)[0], want)

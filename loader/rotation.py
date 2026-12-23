@@ -11,12 +11,12 @@ import sys
 from datetime import date, timedelta
 
 # zip -> town, query_id town (spaces and punctuation removed, Spec s.13), area name for task 5
-# (chosen 2026-12-23 at Tim's request: a name used for part of the ZIP, with its city; for the two small towns,
-# which have none, the county. None = no task 5 for that ZIP).
+# (Tim, 2026-12-23: the city for Plano and San Antonio, the county for the two small towns. None = no task 5
+# for that ZIP).
 AREAS = {
     "77002": {"town": "Houston", "slug": "houston", "area_name": "Downtown Houston"},
-    "75024": {"town": "Plano", "slug": "plano", "area_name": "Legacy West, Plano"},
-    "78230": {"town": "San Antonio", "slug": "sanantonio", "area_name": "Vance Jackson, San Antonio"},
+    "75024": {"town": "Plano", "slug": "plano", "area_name": "Plano, Texas"},
+    "78230": {"town": "San Antonio", "slug": "sanantonio", "area_name": "San Antonio, Texas"},
     "77833": {"town": "Brenham", "slug": "brenham", "area_name": "Washington County, Texas"},
     "75961": {"town": "Nacogdoches", "slug": "nacogdoches", "area_name": "Nacogdoches County, Texas"},
 }
