@@ -15,7 +15,7 @@
 | AI Sharc Audit Specification | v2.35 (2026-12-21) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.35.md |
 | Definition of Terms | Rev 8.9 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.9.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
-| Harness Overview | Rev 1 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev1.md |
+| Harness Overview | Rev 2 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev2.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
 | Shopping Query Prompt | v1, document revision 4 (2026-12-01) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
@@ -66,6 +66,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-21 | v2.34 document set (Tim: 'approve the plan in claude/docs-revision-draft-v2.34.md, with all three documents released together after you review the draft'; the 0-point Items stay on the Final card as suggestions): Definition of Terms Rev 8.8, Licensed Home Trade Field Mapping Rev 19 (points allocation v5, 31 Items, 57 rows, read-gap column, S17 and S18, current grade rule), Preliminary and Final Report Cards Rev 4 (dummy data, 40/100, Grade C). Drive live, Project, and repo PR #104. | Tim |
 | 2026-12-21 | Spec v2.35 (Tim: "yes" to scaling the total to 100 over the points checked and "yes" to no grade above 25 unchecked points; draft claude/spec-v2.35-draft-unread-items.md; released when Tim merges the release pull request): Items AI Sharc could not check on its own side cost no points; stamp '2.35'. Definition of Terms Rev 8.9, Field Mapping Rev 20 and Report Cards Rev 5 follow in the same release. Test-database migration spec_v2_35_unread_items. | Tim |
 | 2026-12-23 | Harness Overview Rev 1 added (Tim asked for it 2026-12-23): high-level description of the shopping agent queries, the audits, the tools in order of use, testing and reconciliation, and known gaps. No rule change. | Tim (requested; text for his review) |
+| 2026-12-23 | Spec v2.36 amendment (Tim: "fix Houston only rules", 2026-12-23; released when Tim merges the pull request): the website search and firm lookup use the firm's own area, within 50 miles, instead of the Houston area only. Harness Overview Rev 2 follows. No Item, point or band change. | Tim |
 
 ## Open items
 

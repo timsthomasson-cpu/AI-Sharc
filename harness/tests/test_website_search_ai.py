@@ -30,7 +30,7 @@ def test_directory_answers_dropped():
 
 
 def test_none_answer():
-    res = A.search_firm_ai(FIRM, lambda p: ("NONE\nNo website found.", []), read=None)
+    res = A.search_firm_ai(FIRM, lambda p, town=None: ("NONE\nNo website found.", []), read=None)
     assert res["outcome"] == "model said none" and res["website"] is None
 
 
@@ -39,7 +39,7 @@ def test_accepts_only_on_judge():
         good = "commercialhvacofhouston" in url
         return {"url": url, "final_url": url, "readable": True, "parked": False, "text": "Commercial HVAC of Houston",
                 "site_name": None, "phones": ["(713) 555-0101"] if good else []}
-    ask = lambda p: ("https://wrong-hvac.com\n", [{"url": "https://www.commercialhvacofhouston.com/"}])
+    ask = lambda p, town=None: ("https://wrong-hvac.com\n", [{"url": "https://www.commercialhvacofhouston.com/"}])
     res = A.search_firm_ai(FIRM, ask, read=read)
     assert res["outcome"] == "website found"
     assert "commercialhvacofhouston" in res["website"] and res["method"] == "phone and name"
@@ -50,7 +50,7 @@ def test_lead_phone_not_enough():
     def read(url, name):
         return {"url": url, "final_url": url, "readable": True, "parked": False, "text": "",
                 "site_name": None, "phones": ["7135550101"]}
-    res = A.search_firm_ai(FIRM, lambda p: ("https://lead-page.com", []), read=read, lead_phones={"7135550101"})
+    res = A.search_firm_ai(FIRM, lambda p, town=None: ("https://lead-page.com", []), read=read, lead_phones={"7135550101"})
     assert res["website"] is None
 
 
@@ -90,11 +90,11 @@ def test_v231_candidate_unreadable_or_unconfirmed():
         return {"url": url, "final_url": "https://www.airtechofkaty.com/", "readable": True, "parked": False,
                 "text": "Katy", "site_name": "Air Tech of Katy", "phones": ["2812010545"]}
     firm = {"name": "Max Comfort AC", "town": "Houston", "phones": ["8328167433"]}
-    res = A.search_firm_ai(firm, lambda p: ("https://maxcomfortac.com/\nsite", []), read=read)
+    res = A.search_firm_ai(firm, lambda p, town=None: ("https://maxcomfortac.com/\nsite", []), read=read)
     url, note = A.unconfirmed_candidate(res)
     assert url == "https://maxcomfortac.com/" and "not readable" in note
     firm = {"name": "Absolute Comfort Air Conditioning And Heating Inc.", "town": "Houston", "phones": ["2815505640"]}
-    res = A.search_firm_ai(firm, lambda p: ("https://www.absolutecomfortair.com/\nads", []), read=read)
+    res = A.search_firm_ai(firm, lambda p, town=None: ("https://www.absolutecomfortair.com/\nads", []), read=read)
     url, note = A.unconfirmed_candidate(res)
     assert url == "https://www.airtechofkaty.com/" and "reached from" in note
 
@@ -103,9 +103,9 @@ def test_v231_no_candidate_for_parked_none_or_directory():
     def read(url, name):
         return {"url": url, "final_url": url, "readable": True, "parked": True, "text": "", "phones": []}
     firm = {"name": "Active AC Repair Houston", "town": "Houston", "phones": ["7135550100"]}
-    res = A.search_firm_ai(firm, lambda p: ("activeacrepairhouston.com\nx", []), read=read)
+    res = A.search_firm_ai(firm, lambda p, town=None: ("activeacrepairhouston.com\nx", []), read=read)
     assert A.unconfirmed_candidate(res) == (None, None)
-    res = A.search_firm_ai(firm, lambda p: ("NONE\nnothing", [{"url": "https://pros411.com/en/pro/x"}]), read=read)
+    res = A.search_firm_ai(firm, lambda p, town=None: ("NONE\nnothing", [{"url": "https://pros411.com/en/pro/x"}]), read=read)
     assert A.unconfirmed_candidate(res) == (None, None)
 
 
@@ -114,7 +114,7 @@ def test_v231_openai_step_after_brave():
     brave = {"outcome": "no own website found", "website": None, "method": None, "why": None,
              "queries": [{"q": "x", "results": 20}], "tried": [], "directory_listings": []}
 
-    def ask(p):
+    def ask(p, town=None):
         return "https://ricebrothersmechanical.com/\nphone", []
     import website_search_ai as AI
     orig = AI.WS.read_page

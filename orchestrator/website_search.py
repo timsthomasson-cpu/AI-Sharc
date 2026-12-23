@@ -15,8 +15,8 @@ Per firm, up to three Brave searches (stop at the first accepted website):
 Candidates: result hosts that are not directory, social, search or builder hosts; at most five domains.
 Each candidate's home page is read with the website reader (two methods) and accepted when it is readable,
 not parked or a placeholder, and (a) shows one of the firm's phones (text, tel: link or structured data), or
-(b) its website name equals the firm's normalised name and the page names the firm's town or a Houston-area
-ZIP. A domain held by another firm: same normalised name -> merged; different name -> reported, not written.
+(b) its website name equals the firm's normalised name and the page names the firm's town or a ZIP in
+its area (firm_area.py). A domain held by another firm: same normalised name -> merged; different name -> reported, not written.
 
 Writes (unless DRY_RUN=1): firms.website_url (the old address kept in notes when it was parked, wrong
 content, dead, suspended or a directory page), public.website_searches (one row per firm and search), and
@@ -34,12 +34,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
+import firm_area as FA  # noqa: E402
 from aisharc_harness.evidence import search as S  # noqa: E402
 from aisharc_harness.rules import directories as D  # noqa: E402
 from aisharc_harness.rules.engine import norm_phone, norm_text  # noqa: E402
 
 REPLACEABLE = ("PARKED", "WRONG-CONTENT", "DEAD", "SUSPENDED")
-HOUSTON_ZIP = re.compile(r"\b77[0-5]\d\d\b")
 MAX_DOMAINS = 5
 # Phones written with spaces around the separators, e.g. "(713) 249 - 6132" (ThermoTex, 19 Dec run).
 LOOSE_PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.-]*)?\(?\d{3}\)?\s*[-.\s]?\s*\d{3}\s*[-.\s]\s*\d{4}(?!\d)")
@@ -108,20 +108,20 @@ def judge(firm, page, lead_phones=frozenset()):
             phone_text(sorted(own & seen)[0]), page.get("site_name") or "")
     name_ok = names_match(page.get("site_name"), firm["name"], town)
     text = page.get("text") or ""
-    area_ok = bool(HOUSTON_ZIP.search(text)) or bool(re.search(r"\b%s\b" % re.escape(town), text, re.I))
+    area_ok = FA.of(firm).in_text(text) or bool(re.search(r"\b%s\b" % re.escape(town), text, re.I))
     if name_ok and area_ok:
         return True, "name and area", "website name %r and %s named; phone not shown" % (page["site_name"], town)
     if name_ok:
-        return False, None, "name matches but the page names neither %s nor a Houston-area ZIP" % town
+        return False, None, "name matches but the page names neither %s nor a ZIP in its area" % town
     return False, None, "neither a phone of the firm nor its name (site name %r)" % (page.get("site_name") or "")
 
 
-NAME_STOP = {
+NAME_STOP = D.AREA_WORDS | {
     "ac", "a", "c", "air", "conditioning", "conditioner", "heating", "heat", "cooling", "cool", "hvac", "and",
     "repair", "repairs", "service", "services", "plumbing", "electric", "electrical", "mechanical", "company", "co",
     "inc", "llc", "corp", "ltd", "systems", "system", "the", "of", "pro", "pros", "expert", "experts", "home",
     "installation", "installations", "refrigeration", "duct", "contractor", "contractors", "solutions", "comfort",
-    "climate", "group", "tx", "texas", "houston", "near", "me", "residential", "commercial"}
+    "climate", "group", "tx", "texas", "near", "me", "residential", "commercial"}
 
 
 def name_on_page(firm_name, site_name, text, town="Houston"):
@@ -133,7 +133,7 @@ def name_on_page(firm_name, site_name, text, town="Houston"):
         return True
     page = norm_text(" ".join([site_name or "", (text or "")[:20000]]))
     flat = page.replace(" ", "")
-    words = [w for w in norm_text(firm_name).split() if w not in NAME_STOP and w != norm_text(town or "")]
+    words = [w for w in norm_text(firm_name).split() if w not in NAME_STOP and w not in norm_text(town or "").split()]
     key = [w for w in words if len(w) >= 3]
     if key:
         return all(re.search(r"\b%s\b" % re.escape(w), page) or w in flat for w in key)
@@ -257,7 +257,7 @@ def search_firm(firm, search=S.search_top, read=read_page, pause=1.0, lead_phone
 def google_step(firm, key, lead_phones=frozenset()):
     """Spec v2.33 (Tim 2026-12-20: "make the google listing website the first step in the website search"): find the
     firm's Google listing (by name and town, then by phone; the listing's phone is one of the firm's, or its name
-    matches and its address is in the Houston area) and judge the listing's Website by rule (a) or (b)."""
+    matches and its address is in the firm's area) and judge the listing's Website by rule (a) or (b)."""
     import website_search_google as G
     from aisharc_harness.evidence import google_places as GP
     try:
@@ -340,7 +340,7 @@ def load_firms(cur, ids, like):
             phones = list(dict.fromkeys(p for p in (norm_phone(x) for x in re.split(r"[/,;]", phone)) if p))
         firms.append({"firm_id": fid, "name": name, "website": site, "phones": phones, "town": town,
                       "google_place_id": gpid, "has_facebook": bool(has_fb), "status": status, "notes": notes, "access_reason": reason})
-    return firms
+    return FA.attach(cur, firms)
 
 
 def needs_search(f):

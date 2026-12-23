@@ -1,6 +1,6 @@
 # AI Sharc Harness Overview
 
-**Revision 1, 23 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #113 and Audit Specification v2.36.
+**Revision 2, 23 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #115 and Audit Specification v2.36.
 
 This is a high-level description, not a rulebook. Where it differs from the Audit Specification or the Shopping Query Prompt, those documents win and this one is corrected.
 
@@ -151,7 +151,7 @@ flowchart TB
 
 | Need | Order of tools |
 |---|---|
-| Find the website | 1. Website on record. 2. Website on the firm's Google listing. 3. Brave Search API, up to three searches. 4. OpenAI web search. A site found by steps 2 to 4 is accepted only when its own pages confirm the firm. |
+| Find the website | 1. Website on record. 2. Website on the firm's Google listing. 3. Brave Search API, up to three searches. 4. OpenAI web search. A site found by steps 2 to 4 is accepted only when its own pages confirm the firm. A match by name alone must also be within 50 miles of the firm. |
 | Read the website | 1. Direct page request from Railway. 2. Chromium browser (Playwright) when the first gives no readable text. 3. Playwright on Tim's PC, for sites that will not answer Railway. |
 | Google listing | Google Places API: 1. place ID on record. 2. Name and town. 3. Up to two phone numbers. 4. Name and street. |
 | Yelp listing | Yelp Places API: 1. phone. 2. Name and address. Pilot ZIPs only. |
@@ -180,7 +180,7 @@ Four layers of checking run from the code up to the grades.
 
 | Layer | What is checked |
 |---|---|
-| Code | 385 automated tests passed and 2 were skipped on 23 December. Each new release on Railway checks its database, browser and search connections. |
+| Code | 395 automated tests passed and 2 were skipped on 23 December. Each new release on Railway checks its database, browser and search connections. |
 | Loads | An answer is rejected if its task text does not match its file name, two firms share a rank, or a firm is listed twice. A file already loaded is skipped. An audit must have 57 rows, and its points and grade must add up. |
 | Evidence | Each Item records its source and date. Unread Items are marked as the firm's problem or ours. Ours cost the firm nothing; an audit with more than 25 points unchecked gets no grade. |
 | Grades against agents | Points are compared with how often, and how high, each agent ranks the firm over 30 days, never on a single run. |
@@ -232,7 +232,7 @@ An agent's reason is its own account, given afterward, so it is always checked a
 | Gap | Effect | Status |
 |---|---|---|
 | Monthly re-audits and the monthly grade comparison are approved and the audit code is ready, but no scheduled task starts them | Current audits were made under several specification versions, mostly v2.29 | Needs scheduling |
-| Some website and firm-lookup rules accept only Houston-area addresses | Firms in the four new ZIPs may be missed or left without a website | Needs a code change |
+| The database rules that match agents' answers to firms treat only Houston as a place word | In the new ZIPs, firms with names like "Dallas HVAC Services" could be linked to the wrong firm | Needs a database change before 29 December |
 | The weekly Meta lookup covers Houston firms only | Meta listings are not checked for new ZIPs; that Item carries no points | Needs a longer firm list |
 | The automatic outlier list still selects firms from version 2.14 audits | Outliers must be chosen by name for now | Needs a code change |
 | The Railway reader does not check a site's robots.txt rules before opening a page, although the specification says to respect them; Tim's PC reader does check | Pages a site asks crawlers to skip could be read | Needs a code change |
@@ -248,3 +248,4 @@ A pull request that changes what this document describes also updates it, with a
 | Revision | Date | Current through | Change |
 |---|---|---|---|
 | 1 | 23 December 2026 | Pull request #113, Specification v2.36 | First version. Includes that day's merges: correct town names for new ZIPs (#111), the five-ZIP rotation (#112), and outlier questions for chosen firms (#113). |
+| 2 | 23 December 2026 | Pull request #115 | Website search and firm lookup use the firm's own area instead of Houston only. |

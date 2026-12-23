@@ -77,7 +77,10 @@ TRADE_WORDS = {
     "install", "maintenance", "contractor", "contractors", "mechanical", "company", "co", "inc", "llc",
     "and", "of", "the", "a", "c", "systems", "system", "replacement", "furnace", "unit", "units",
 }
-PLACE_WORDS = {"houston", "tx", "texas", "city", "downtown", "midtown"}
+# The towns AI Sharc runs shopping queries in, and their metro cities, as single words: like "houston", they say
+# where a firm works, not which firm it is (Tim 2026-12-23, "fix Houston only rules").
+AREA_WORDS = {"houston", "plano", "dallas", "fort", "worth", "san", "antonio", "brenham", "nacogdoches"}
+PLACE_WORDS = AREA_WORDS | {"tx", "texas", "city", "downtown", "midtown"}
 MARKETING_WORDS = {"best", "top", "local", "pro", "pros", "expert", "experts", "emergency", "24", "7", "247",
                    "near", "me", "directory", "listing", "affordable", "cheap", "quality", "reliable"}
 

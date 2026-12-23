@@ -76,6 +76,7 @@ sys.path.insert(0, HERE)
 from aisharc_harness.evidence import fetchers as F
 from aisharc_harness.evidence import google_places as GP
 from aisharc_harness.evidence import google_yelp as GY
+from aisharc_harness.rules.directories import AREA_WORDS
 from aisharc_harness.rules.engine import NOT_READ_PREFIX as _NOT_READ_PREFIX
 from aisharc_harness.rules.engine import (
     CATEGORY_ORDER, GOOGLE_NOT_STORED, ITEM_CATALOG, SUGGESTION_IDS, Definitions,
@@ -525,12 +526,12 @@ _GENERIC_TITLE_WORDS = {
     "conditioning", "conditioner", "heating", "cooling", "hvac", "repair",
     "repairs", "service", "services", "installation", "replacement",
     "plumbing", "plumber", "electrical", "electrician", "roofing", "contractor",
-    "contractors", "company", "houston", "tx", "texas", "best", "near", "me",
+    "contractors", "company", "tx", "texas", "best", "near", "me",
     "and", "&", "the", "in", "of", "for", "your", "residential", "commercial",
     # v2.27: service phrases seen as website names ("Air Duct Cleaning")
     "duct", "ducts", "cleaning", "cleaner", "vent", "vents", "dryer", "mold",
     "removal", "remediation", "insulation", "attic", "furnace", "furnaces",
-    "maintenance", "tune", "up", "emergency"}
+    "maintenance", "tune", "up", "emergency"} | AREA_WORDS
 
 
 _DOMAIN_NAME_RE = re.compile(r"^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|us|biz|info|co|io|pro|services?|tx\.us)$", re.I)
