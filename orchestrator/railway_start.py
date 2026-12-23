@@ -228,6 +228,9 @@ if __name__ == "__main__":
             os.environ["PROVIDER"] = "meta"
         import openai_shopping_query
         sys.exit(openai_shopping_query.main())
+    if task == "meta_access_check":
+        import meta_access
+        sys.exit(meta_access.main())
     if task == "firm_lookup":
         import firm_lookup
         sys.exit(firm_lookup.main())

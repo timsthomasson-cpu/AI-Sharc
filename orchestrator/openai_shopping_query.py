@@ -36,6 +36,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "loader"))
 
 import build_return_bundle as prompts  # noqa: E402  (task wording lives in one place)
+import meta_access  # noqa: E402
 import rotation  # noqa: E402
 
 PROVIDERS = {
@@ -75,6 +76,16 @@ def call(cfg, method, path, body=None):
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise ApiError(exc.code, exc.read().decode("utf-8", "replace")[:500])
+
+
+def config(provider):
+    cfg = dict(PROVIDERS[provider])
+    # META_API_BASE / OPENAI_API_BASE override the endpoint (Meta support, 15 Dec: the key's API may be
+    # https://api.llama.com/v1 rather than https://api.meta.ai/v1; keys are not interchangeable).
+    base = os.environ.get("%s_API_BASE" % provider.upper(), "").strip().rstrip("/")
+    if base:
+        cfg["api"] = base
+    return cfg
 
 
 def pick_model(cfg, provider):
@@ -148,12 +159,10 @@ def ask(cfg, model, text, history, prev, location):
 def main():
     from db import connect
     provider = os.environ.get("PROVIDER", "openai").strip() or "openai"
-    cfg = dict(PROVIDERS[provider])
-    # META_API_BASE / OPENAI_API_BASE override the endpoint (Meta support, 15 Dec: the key's API may be
-    # https://api.llama.com/v1 rather than https://api.meta.ai/v1; keys are not interchangeable).
-    base = os.environ.get("%s_API_BASE" % provider.upper(), "").strip().rstrip("/")
-    if base:
-        cfg["api"] = base
+    cfg = config(provider)
+    if provider == "meta":      # where the run connects from, and the models Meta lists for it (23 Dec 2026)
+        with connect() as con:
+            meta_access.record(cfg, call, con, "shopping queries")
     model = pick_model(cfg, provider)
     qids = chosen_query_ids(os.environ.get("QUERY_IDS", ""), datetime.now(CENTRAL).date())
     print("%s shopping query run: model %s, %d tasks: %s" % (provider, model, len(qids), ", ".join(qids)))
