@@ -17,7 +17,7 @@
 | Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
 | Harness Overview | Rev 3 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev3.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
-| Shopping Query Prompt | v1, document revision 7 (2026-12-23) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
+| Shopping Query Prompt | v1, document revision 8 (2026-12-23) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
 | Shopping Query Return Template | Rev 8 (2026-11-21; still on Spec v2.10 — needs a v2.14 revision) | Governing (return format) | Agent-facing | shopping-query-return-template-rev8.md (text copy of .xlsx) |
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
@@ -68,6 +68,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-23 | Harness Overview Rev 1 added (Tim asked for it 2026-12-23): high-level description of the shopping agent queries, the audits, the tools in order of use, testing and reconciliation, and known gaps. No rule change. | Tim (requested; text for his review) |
 | 2026-12-23 | Spec v2.36 amendment (Tim: "fix Houston only rules", 2026-12-23; released when Tim merges the pull request): the website search and firm lookup use the firm's own area, within 50 miles, instead of the Houston area only. Harness Overview Rev 2 follows. No Item, point or band change. | Tim |
 | 2026-12-23 | Spec v2.36 amendment 2 (Tim, 2026-12-23): the shopping-query towns and their metro cities are place words when an agent's answer is matched to a firm; test-database migration spec_v2_36_place_words. Harness Overview Rev 3. The live table above now shows Spec v2.36 (released with PR #109 on 2026-12-22) and Shopping Query Prompt revision 7 (PR #112). | Tim |
+| 2026-12-23 | Shopping Query Prompt v1 document revision 8 (live when Tim merges the pull request): combines revisions 6 and 7. The meta.ai scheduled jobs (revision 5) return as Part E and the logged-in ChatGPT tasks (revision 6) as Part F, set to the nightly area; the rotation stays Part D. Replaces Tim's decision of 2026-12-05 to leave revision 6 out. Task texts unchanged; no Specification, database or scheduled-task change. | Tim (on merge) |
 
 ## Open items
 
