@@ -42,6 +42,7 @@ def mentions(cur, include_unlinked=False):
 
 
 def merges(cur, key):
+    import firm_area as FA
     import firm_lookup as FL
     from aisharc_harness.evidence import google_places as GP
     cur.execute("""select f.firm_id, f.name, f.address, coalesce(f.town, 'Houston'),
@@ -51,6 +52,7 @@ def merges(cur, key):
     out = []
     for fid, name, addr, town, tgt, tgt_name in cur.fetchall():
         firm = {"firm_id": fid, "name": name, "address": addr, "town": town}
+        FA.attach(cur, [firm])
         ok, places, reason = GP.text_search("%s, %s, TX" % (name, town), key)
         if not ok:
             out.append({"kind": "merge", "firm_id": fid, "name": name, "now": tgt, "now_name": tgt_name,

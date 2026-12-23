@@ -4,14 +4,14 @@
 Approved by Tim 2026-11-29 (Spec v2.14 §13 'Google place ID', lookup before audit):
   1. A Places text search for "<name>, <town>, TX". A result is accepted only when EXACTLY ONE result
      (a) has the firm's name (G1 normalisation, or one name's words contained in the other's) and
-     (b) is in the Houston area (ZIP 770xx-775xx) or at the street address the agent gave.
+     (b) is in the firm's own area (firm_area.py) or at the street address the agent gave.
      This is the one case where a name match sets a place ID; every other rule in §13 stands.
   2. The accepted listing gives the firm its website, phone and Google place ID. If that place ID, website
      or phone already belongs to another firm in the list, the mention is a duplicate: its agent mentions
      are linked to that firm, the firm records it in merged_from, and the duplicate is no longer audited.
   3. Spec v2.29 (Tim 2026-12-17): nothing goes to the review queue. Several matching results are settled as
      for Google listings (v2.27): the one with the most reviews. No match: the firm stays without identity
-     and is not audited ("identity not confirmed"). A place held by a firm outside the Houston area is not
+     and is not audited ("identity not confirmed"). A place held by a firm outside its area is not
      merged (the firm stays without identity), and is reported.
 
 Only the place ID, website, phone and address are written to the firm list (the firm's own contact
@@ -29,11 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
+import firm_area as FA  # noqa: E402
 from aisharc_harness.evidence import google_places as GP  # noqa: E402
+from aisharc_harness.rules.directories import AREA_WORDS  # noqa: E402
 from aisharc_harness.rules.engine import norm_phone, norm_text  # noqa: E402
 
-HOUSTON_ZIP = re.compile(r"\b(77[0-5]\d\d)\b")
-GENERIC = {"the", "of", "houston", "tx", "texas"}
+GENERIC = AREA_WORDS | {"the", "of", "tx", "texas"}
 # Trade words that say what a firm does, not which firm it is. A name match must share at least one other word
 # (2026-12-01: "Air Conditioning and Heating Houston" was matched to "Uptown Heating & Air Conditioning").
 TRADE = {"ac", "air", "conditioning", "heating", "cooling", "hvac", "and", "repair", "repairs", "service", "services",
@@ -55,13 +56,13 @@ def name_matches(firm_name, place_name):
     return len(small) >= 2 and small <= big and bool(small - TRADE)
 
 
-def location_ok(place_address, agent_address):
+def location_ok(place_address, agent_address, area=FA.HOUSTON_AREA):
     addr = place_address or ""
     if agent_address:
         m = re.match(r"\s*(\d+)\s", agent_address)
         if m:
             return addr.strip().startswith(m.group(1) + " ")
-    return bool(HOUSTON_ZIP.search(addr))
+    return area.has_address(addr)
 
 
 TODAY = __import__("datetime").date.today().isoformat()
@@ -69,7 +70,7 @@ TODAY = __import__("datetime").date.today().isoformat()
 
 def classify(firm, places):
     hits = [p for p in places
-            if name_matches(firm["name"], GP._place_name(p)) and location_ok(p.get("formattedAddress"), firm["address"])]
+            if name_matches(firm["name"], GP._place_name(p)) and location_ok(p.get("formattedAddress"), firm["address"], FA.of(firm))]
     ids = list(dict.fromkeys(p.get("id") for p in hits if p.get("id")))
     if len(ids) == 1:
         return "accepted", hits[0]
@@ -116,13 +117,14 @@ def main():
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
-    out = {"accepted": 0, "merged": 0, "held outside Houston": 0, "held by another firm": 0, "no match": 0, "search failed": 0}
+    out = {"accepted": 0, "merged": 0, "held outside its area": 0, "held by another firm": 0, "no match": 0, "search failed": 0}
     with connect() as con, con.cursor() as cur:
         cur.execute("""select distinct f.firm_id, f.name, f.address, coalesce(f.town, 'Houston')
                        from firms f join agent_run_firms m on m.firm_id = f.firm_id join agent_runs r using (run_id)
                        where r.query_id like %s and f.website_url is null and f.unique_primary_phone is null
                          and f.google_place_id is null order by f.firm_id""", (like,))
         firms = [dict(zip(("firm_id", "name", "address", "town"), row)) for row in cur.fetchall()]
+        FA.attach(cur, firms)
         print("%d firms to look up (%s)" % (len(firms), "dry run" if dry else "writing"))
         cur.execute("select candidate_firm_id from firm_review_queue where status = 'open' and reason = 'conflict on place ID'")
         held = {r[0] for r in cur.fetchall()}
@@ -152,11 +154,11 @@ def main():
             if row:
                 cur.execute("select address from firms where firm_id = %s", (row[0],))
                 taddr = (cur.fetchone() or [None])[0]
-                if taddr and re.search(r"\b\d{5}\b", taddr) and not HOUSTON_ZIP.search(taddr):
+                if taddr and re.search(r"\b\d{5}\b", taddr) and not FA.of(firm).has_address(taddr):
                     # 2026-11-29 and 2026-12-01: Service Experts Houston was merged into a San Antonio record that
-                    # holds the Houston place ID. A firm outside the Houston area is never a merge target here.
-                    out["held outside Houston"] += 1
-                    print("%s: place %s is held by %s outside Houston (%s) -> not merged, identity not confirmed" % (firm["firm_id"], pid, row[0], taddr))
+                    # holds the Houston place ID. A firm outside this firm's area is never a merge target here.
+                    out["held outside its area"] += 1
+                    print("%s: place %s is held by %s outside its area (%s) -> not merged, identity not confirmed" % (firm["firm_id"], pid, row[0], taddr))
                     continue
                 target = row[0]
                 cur.execute("select coalesce(notes, '') from firms where firm_id = %s", (firm["firm_id"],))

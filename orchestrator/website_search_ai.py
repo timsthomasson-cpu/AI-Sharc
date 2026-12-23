@@ -10,12 +10,12 @@ Spec v2.31 adds search_firm_ai to the website search (website_search.main) as th
 Which firms: RUN_FIRM_IDS (comma separated), or by default every firm the Brave website search has looked at
 (public.website_searches) plus Tim's hand-checked firms in TIM_FIRMS. Closed firms are skipped.
 
-Per firm, one OpenAI Responses API call with the web_search tool (approximate location Houston TX), asking for
+Per firm, one OpenAI Responses API call with the web_search tool (approximate location: the firm's town), asking for
 the firm's own website. The answer and its citations give candidate addresses; directory, review, social and
 builder hosts are dropped (rules/directories.py). At most MAX_READ candidates are read with the website reader
 (website_search.read_page, home page and contact page) and judged by the same rule as the Brave search
 (website_search.judge: a phone of the firm that no other-named firm holds, or the site's own name plus the
-town or a Houston-area ZIP). The model's word alone never makes a website.
+town or a ZIP in its area). The model's word alone never makes a website.
 """
 import json
 import os
@@ -115,9 +115,9 @@ def said_none(text):
 
 
 def search_firm_ai(firm, ask, read=None, lead_phones=frozenset()):
-    """ask(prompt) -> (text, citations). Returns a result dict (no database access)."""
+    """ask(prompt, town) -> (text, citations). Returns a result dict (no database access)."""
     read = read or WS.read_page
-    text, cites = ask(prompt_for(firm))
+    text, cites = ask(prompt_for(firm), firm.get("town"))
     cands = candidate_urls(text, cites)
     first = first_line_url(text)
     tried = []
@@ -140,8 +140,9 @@ def make_ask(model):
     import openai_shopping_query as OQ
     cfg = dict(OQ.PROVIDERS["openai"])
 
-    def ask(prompt):
-        resp, _, _ = OQ.ask(cfg, model, prompt, [], None, True)
+    def ask(prompt, town=None):
+        location = {"type": "approximate", "country": "US", "region": "Texas", "city": town or "Houston"}
+        resp, _, _ = OQ.ask(cfg, model, prompt, [], None, location)
         return OQ.text_and_citations(resp)
     return ask, cfg
 

@@ -8,10 +8,10 @@ Firms: RUN_FIRM_IDS, or by default every active firm with a current Houston 7700
 Per firm (Google Places API, the same calls as the audit and the firm lookup):
   1. text search "name, town, TX"; if no listing matches, text search by each phone (at most two);
   2. a listing is the firm's when its phone is one of the firm's phones, or its name matches the firm's
-     (firm_lookup.name_matches) and its address is in the Houston area (ZIP 77xxx);
+     (firm_lookup.name_matches) and its address is in the firm's area (firm_area.py);
   3. its Website field (websiteUri -- the "Website" button) is read with the website reader, home and contact
      page, and accepted only by the website search's rule (website_search.judge: a phone of the firm that is not a
-     lead number, or the site's own name plus the town or a Houston ZIP). Directory and shared hosts are dropped.
+     lead number, or the site's own name plus the town or a ZIP in its area). Directory and shared hosts are dropped.
 Only the place ID and, once confirmed on the firm's own site, the website address would ever be kept (Spec s.4).
 """
 import json
@@ -24,10 +24,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "harness"))
 
+import firm_area as FA  # noqa: E402
 import website_search as WS  # noqa: E402
 from website_search import D, norm_phone, norm_text  # noqa: E402
-
-ZIP = re.compile(r"\b(7[0-9]{4})\b")
 
 
 def place_phone(p):
@@ -40,9 +39,8 @@ def place_is_firm(firm, p):
     if ph and ph in set(firm["phones"]):
         return "phone"
     name = (p.get("displayName") or {}).get("text") or ""
-    z = ZIP.search(p.get("formattedAddress") or "")
-    if FL.name_matches(firm["name"], name) and z and z.group(1).startswith("77"):
-        return "name and Houston-area address"
+    if FL.name_matches(firm["name"], name) and FA.of(firm).has_address(p.get("formattedAddress")):
+        return "name and address in its area"
     return None
 
 
