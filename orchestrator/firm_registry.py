@@ -45,6 +45,18 @@ def parse_query_id(query_id):
     return m.group(1), m.group(2), m.group(3), int(m.group(4))
 
 
+def town_for_zip(cur, town_slug, zip_code):
+    """The town's name for a ZIP with no shopping run yet, from tx_zips: a query_id drops the spaces, so
+    'sanantonio' alone would give 'Sanantonio'. The ZIP's town must match the query_id's town."""
+    cur.execute("select city from tx_zips where zip = %s", (zip_code,))
+    row = cur.fetchone()
+    city = (row[0] or "").strip() if row else ""
+    if re.sub(r"[^a-z0-9]", "", city.lower()) == town_slug:
+        return city
+    print("%s is %r in tx_zips, not %r; town name built from the query_id" % (zip_code, city, town_slug))
+    return town_slug.title()
+
+
 def query_context(cur, query_id):
     """The query's task text, town and ZIP. Taken from the shopping run that used it, so the audit
     carries the exact wording the agents were given; otherwise built from the Spec v2.12 §3 wording."""
@@ -56,7 +68,7 @@ def query_context(cur, query_id):
         m = re.match(r"^(.*), TX (\d{5})$", town_zip or "")
         town = m.group(1) if m else town_slug.title()
     else:
-        town = town_slug.title()
+        town = town_for_zip(cur, town_slug, zip_code)
         task_text = TASK_TEXT[task].format(town=town, zip=zip_code)
     return {"query_id": query_id, "task_text": task_text, "town": town, "zip": zip_code, "task": task,
             "trade": TRADE[trade]}
