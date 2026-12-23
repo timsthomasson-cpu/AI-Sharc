@@ -4,6 +4,8 @@
 
 **Change process.** All changes go through Claude: Tim approves a change, Claude edits the document, raises its revision number, logs the change in the document's own change log, updates this registry, and puts the approved files (Word, Excel, Markdown, PDF) in the Google Drive folder AI Sharc → Governing documents — live, moving the superseded files into its Old Governing Documentation subfolder. That folder is where Muse and other agents take their copies. Claude also hands out files to anyone else who needs them. Other agents, including Muse, read these documents and propose changes; they do not edit copies of their own.
 
+**Harness Overview.** A pull request that changes how the harness works also updates the Harness Overview (new revision, one line in its section 7).
+
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
 ## Live revisions (as of the v2.35 release, 2026-12-21)
@@ -13,6 +15,7 @@
 | AI Sharc Audit Specification | v2.35 (2026-12-21) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.35.md |
 | Definition of Terms | Rev 8.9 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.9.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
+| Harness Overview | Rev 1 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev1.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
 | Shopping Query Prompt | v1, document revision 4 (2026-12-01) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
@@ -62,6 +65,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-19 to 2026-12-21 | Specs v2.30 to v2.34, each approved by Tim and released with its PR (see each Specification's change log and claude/pending-approvals.md): v2.30 website search and directory listings; v2.31 OpenAI website search; v2.32 shared phones and the 70% match rule; v2.33 Google listing website first, reference-site outages never lower a grade, a phone-matched website must show the firm's name; v2.34 soft TF-IDF name score with the amendment (PR #102) and delayed redirects (PR #103). No point or band change since v2.29. | Tim |
 | 2026-12-21 | v2.34 document set (Tim: 'approve the plan in claude/docs-revision-draft-v2.34.md, with all three documents released together after you review the draft'; the 0-point Items stay on the Final card as suggestions): Definition of Terms Rev 8.8, Licensed Home Trade Field Mapping Rev 19 (points allocation v5, 31 Items, 57 rows, read-gap column, S17 and S18, current grade rule), Preliminary and Final Report Cards Rev 4 (dummy data, 40/100, Grade C). Drive live, Project, and repo PR #104. | Tim |
 | 2026-12-21 | Spec v2.35 (Tim: "yes" to scaling the total to 100 over the points checked and "yes" to no grade above 25 unchecked points; draft claude/spec-v2.35-draft-unread-items.md; released when Tim merges the release pull request): Items AI Sharc could not check on its own side cost no points; stamp '2.35'. Definition of Terms Rev 8.9, Field Mapping Rev 20 and Report Cards Rev 5 follow in the same release. Test-database migration spec_v2_35_unread_items. | Tim |
+| 2026-12-23 | Harness Overview Rev 1 added (Tim asked for it 2026-12-23): high-level description of the shopping agent queries, the audits, the tools in order of use, testing and reconciliation, and known gaps. No rule change. | Tim (requested; text for his review) |
 
 ## Open items
 
