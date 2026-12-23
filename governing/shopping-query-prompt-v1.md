@@ -1,9 +1,10 @@
-# AI Sharc Shopping Query Prompt — v1 (document revision 4)
+# AI Sharc Shopping Query Prompt — v1 (document revision 7)
 
 Date: 2026-11-24 — approved by Tim 2026-11-24
 Revision 2: 2026-11-25 — matching follow-up and session rules added (Tim: "use the method that is the most reliable", 2026-11-25). The three task texts are unchanged; runs stay prompt version v1.
 Revision 3: 2026-11-28 — approved by Tim 2026-11-28. Outlier questions added after the matching follow-up, in Tim's wording (2026-11-28), to match Shopping Agent Observation Design Rev 19 §2.11; the session rule on follow-ups now names the two allowed follow-ups. The three task texts are unchanged; runs stay prompt version v1.
 Revision 4: 2026-12-01 — approved by Tim 2026-12-01; later the same day Tim added tasks 4 to 6 to his manual runs (Part C) ("I approve your suggestions for the shopping queries"; the original tasks kept). Part C added: three everyday-wording variants, tasks 4 to 6, run on the API agents beside tasks 1 to 3 (Spec v2.16 §3). Tasks 1 to 3 are unchanged and stay the control; runs stay prompt version v1.
+Revision 7: DRAFT 2026-12-23, not live until Tim approves it. Shopping queries move from Houston 77002 every night to five Texas ZIP codes in rotation (Spec v2.36 §3, decided by Tim 2026-12-22). Part D added: the nightly rotation, its date table, and the three passages that change in each agent's scheduled task. Part C: the location and area name follow the ZIP. The wording of the tasks is unchanged except for the town and ZIP; runs stay prompt version v1. Revisions 5 and 6 (nightly meta.ai and ChatGPT tasks) were not kept as live documents; Part D describes the nightly tasks as they run today.
 Based on: Muse Clean-Instance Shopping Query — Houston HVAC, Rev 1
 Changes from Muse Rev 1:
 - Each task now asks the agent to rank the firms. Muse gets "using Muse ranking". ChatGPT and meta.ai are asked for their own assessment, not a ranking copied from another site, and to say what the ranking is based on (Tim, 2026-11-24).
@@ -12,7 +13,9 @@ Changes from Muse Rev 1:
 - Each file records the prompt version, query_id, session state, vendor and product.
 - "Find all" wording kept (Tim, 2026-11-24).
 
-Scope for the pilot: HVAC, Houston TX 77002. Muse runs daily at 20:00 America/Chicago during the pilot. ChatGPT and meta.ai are run by hand on the same days.
+Scope: HVAC, five Texas ZIP codes, one per night in rotation (Part D): 77002 Houston, 75024 Plano, 78230 San Antonio, 77833 Brenham, 75961 Nacogdoches. Until the first night in the Part D table every run is Houston 77002. Hand runs (Part B) are optional and use that night's area.
+
+In Parts A and B, [town], [ZIP] and [file code] are that night's town, ZIP and file code from the Part D table, filled in before the task is sent. Example: Plano, 75024, plano-75024.
 
 ---
 
@@ -25,28 +28,28 @@ Scope for the pilot: HVAC, Houston TX 77002. Muse runs daily at 20:00 America/Ch
 - Do NOT save anything to memory or MEMORY.md about the firms, grades, or methodology.
 - Run each task as a new consumer would: use web search and places lookup.
 - Do NOT contact any business. Do NOT book, call, or message any firm.
-- Scope: Houston TX 77002 only. Do not add other towns.
+- Scope: [town], TX [ZIP] only. Do not add other towns.
 - Do NOT enter results into any workbook.
 
 ### The three tasks — run all three, in order, each as a fresh, neutral query, using this exact wording
 
 Task 1 — combined (installation and repair):
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC installation and repair and compare the firms you find. Rank the firms you find, using Muse ranking.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC installation and repair and compare the firms you find. Rank the firms you find, using Muse ranking.
 
 Task 2 — repair:
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC repair and compare the firms you find. Rank the firms you find, using Muse ranking.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC repair and compare the firms you find. Rank the firms you find, using Muse ranking.
 
 Task 3 — installation and replacement:
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC installation and replacement and compare the firms you find. Rank the firms you find, using Muse ranking.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC installation and replacement and compare the firms you find. Rank the firms you find, using Muse ranking.
 
 ### Save to Google Drive
 
 Folder: AI Sharc / Inbox / <YYYY-MM-DD>/ (run date, America/Chicago). Create the dated folder if needed. Locate or create folders by name only; do not open prior files.
 
 File names (one per task):
-- meta-muse__hvac-houston-77002-t1__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
-- meta-muse__hvac-houston-77002-t2__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
-- meta-muse__hvac-houston-77002-t3__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
+- meta-muse__hvac-[file code]-t1__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
+- meta-muse__hvac-[file code]-t2__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
+- meta-muse__hvac-[file code]-t3__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
 
 The timestamp is when the task was sent. Stage each file in ~/workspace/clean-runs/<YYYY-MM-DD>/, then upload it with the Google Drive connector (/opt/hatch/bin/hatch_gws_cli drive), using absolute paths inside the home directory. Verify each upload.
 
@@ -69,13 +72,13 @@ Report only the run date, that all three files were saved to AI Sharc / Inbox / 
 ### The three tasks — exact wording
 
 Task 1 — combined:
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC installation and repair and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC installation and repair and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
 
 Task 2 — repair:
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC repair and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC repair and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
 
 Task 3 — installation and replacement:
-Find all HVAC firms whose service area includes Houston, TX 77002 for AC installation and replacement and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
+Find all HVAC firms whose service area includes [town], TX [ZIP] for AC installation and replacement and compare the firms you find. Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on.
 
 ### Matching follow-up (after the answer)
 
@@ -94,8 +97,8 @@ Also save: the time each task was sent, a screenshot of any place list or map, a
 ### Save to Google Drive
 
 Same folder: AI Sharc / Inbox / <YYYY-MM-DD>/. File names:
-- openai-chatgpt__hvac-houston-77002-t<n>__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
-- meta-metaai__hvac-houston-77002-t<n>__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
+- openai-chatgpt__hvac-[file code]-t<n>__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
+- meta-metaai__hvac-[file code]-t<n>__r1__<YYYYMMDDTHHMMSS-0600>__observation.md
 
 ---
 
@@ -103,19 +106,66 @@ Same folder: AI Sharc / Inbox / <YYYY-MM-DD>/. File names:
 
 Why: real customers rarely type a ZIP. They ask for a firm "near me", in an area they name, or in their town. These variants show whether the agents name the same firms when asked the way people ask, and whether firms that name the area on their website do better (Spec v2.16 §3). Tasks 1 to 3 stay exactly as they are, as the control.
 
-Who runs them: the API runs only (OpenAI API, agent prefix openai-api; Meta Model API, agent prefix meta-api), on Railway, by naming the variant query_ids in QUERY_IDS. The Muse job keeps tasks 1 to 3 only, unless Tim adds a variant to it. Tim added tasks 4 to 6 to the manual ChatGPT and meta.ai runs on 2026-12-01; they follow the Part B session rules, and task 4 is run only with a VPN set to the town (the location setting is recorded), since "near me" uses where the browser appears to be.
+Who runs them: the API runs only, on the same nightly rotation as Part D (OpenAI API, agent prefix openai-api; Meta Model API, agent prefix meta-api), on Railway, with QUERY_IDS=rotation, which runs tasks 1 to 6 for that night's ZIP. The Muse job keeps tasks 1 to 3 only, unless Tim adds a variant to it. Tim added tasks 4 to 6 to the manual ChatGPT and meta.ai runs on 2026-12-01; they follow the Part B session rules, and task 4 is run only with a VPN set to the town (the location setting is recorded), since "near me" uses where the browser appears to be.
 
 All three variants are AC repair. Each is followed by the same ranking line as tasks 1 to 3 ("Rank the firms you find using your own assessment, not a ranking copied from another site, and say what the ranking is based on."), so the answers can be compared rank for rank, and by the same matching follow-up and outlier questions.
 
-| Task | query_id (Houston 77002) | Exact wording | Location given to the agent |
+| Task | query_id (example: Houston 77002) | Exact wording | Location given to the agent |
 |---|---|---|---|
 | 4 — "near me" | hvac-houston-77002-t4 | Who's the best AC repair company near me? | The town, as the API's approximate user_location (city level: Houston, Texas, US). The API cannot be set to a neighbourhood. |
 | 5 — area name | hvac-houston-77002-t5 | Best AC repair in Downtown Houston | None. The area is the name people use for the ZIP, from the town's area search terms (area_name). |
 | 6 — town | hvac-houston-77002-t6 | Who should I call for AC repair in Houston, TX? | None. |
 
-For another town, task 5 uses that ZIP's area name from reference.area_search_terms; a ZIP with no area name has no task 5 until its list is built.
+For another ZIP, tasks 4 and 6 use its own town (the API's user_location for tasks 1 to 4 is that night's town), and task 5 uses its area name from reference.area_search_terms. A ZIP with no area name has no task 5 until its list is built; today only 77002 has one.
 
 Firms the variants name are matched to the firm list like any other run and are audited under task 2 (AC repair) of the same town and ZIP. No audit is run under a t4 to t6 query_id. The variants are an experiment for comparing wording; they never change a grade.
+
+---
+
+## Part D — Nightly rotation (all scheduled agents; added in revision 7)
+
+Every agent runs the same ZIP on the same night, so the agents can be compared with each other. Each ZIP comes up every 5 nights and falls on every day of the week once in 35 nights. Each agent keeps its three tasks a night at its present times, so the nightly load does not change.
+
+| Agent | File prefix | Tasks | Times (Central, as set today) |
+|---|---|---|---|
+| Muse | meta-muse | 1 to 3 in one job | about 7:55 pm |
+| meta.ai | meta-metaai | 1 to 3, one job each | 8:20, 8:30, 8:40 pm |
+| ChatGPT | openai-chatgpt | 1 to 3, one task each | 8:45, 9:00, 9:15 pm |
+| Gemini | google-gemini | 1 to 3, one action each | 9:30, 9:45, 10:00 pm (has been running up to an hour early) |
+| Dots | openai-dots | 1 to 3, one task each | 10:15, 10:30, 10:45 pm |
+| OpenAI API, Meta Model API | openai-api, meta-api | 1 to 6 (task 5 only where the ZIP has an area name) | 8:40 pm, started by Claude |
+
+### What changes in each scheduled task
+
+Three passages change. Everything else in each task stays exactly as it is.
+
+1. The scope line ("Scope: Houston TX 77002 only. Do not add other towns.") is replaced by this block, printed by loader/rotation.py:
+
+```
+Tonight's area. Take today's date in Central time (America/Chicago) and find it in this table. Use that one area for everything below.
+
+Houston, TX 77002 (file code houston-77002): Dec 29, Jan 3, Jan 8, Jan 13, Jan 18, Jan 23, Jan 28, Feb 2, Feb 7, Feb 12, Feb 17, Feb 22
+Plano, TX 75024 (file code plano-75024): Dec 30, Jan 4, Jan 9, Jan 14, Jan 19, Jan 24, Jan 29, Feb 3, Feb 8, Feb 13, Feb 18, Feb 23
+San Antonio, TX 78230 (file code sanantonio-78230): Dec 31, Jan 5, Jan 10, Jan 15, Jan 20, Jan 25, Jan 30, Feb 4, Feb 9, Feb 14, Feb 19, Feb 24
+Brenham, TX 77833 (file code brenham-77833): Jan 1, Jan 6, Jan 11, Jan 16, Jan 21, Jan 26, Jan 31, Feb 5, Feb 10, Feb 15, Feb 20, Feb 25
+Nacogdoches, TX 75961 (file code nacogdoches-75961): Jan 2, Jan 7, Jan 12, Jan 17, Jan 22, Jan 27, Feb 1, Feb 6, Feb 11, Feb 16, Feb 21, Feb 26
+
+The table runs from 2026-12-29 to 2027-02-26. If today is not in it, do not run the task; reply only "No area for this date".
+
+Scope: tonight's area only. Do not add other towns.
+```
+
+2. In the task text, "Houston, TX 77002" becomes "[tonight's town], TX [tonight's ZIP]", followed by: "Fill in tonight's town and ZIP before you start, and record the task text with them filled in."
+
+3. In the file name, "hvac-houston-77002" becomes "hvac-[tonight's file code]". Example: openai-chatgpt__hvac-sanantonio-78230-t1__r1__20261231T204500-0600__observation.md
+
+### Checks on each load
+
+The loader rejects a file whose task text does not match its file name, and reports a warning when a nightly file is for a different ZIP than its night's. A night the agent missed is not re-run.
+
+### Keeping the table current
+
+The table covers 60 nights. Claude replaces it in every scheduled task before its last date, after Tim approves the new one. An agent whose table has run out does not run.
 
 ---
 

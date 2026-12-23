@@ -9,7 +9,7 @@ For each task: turn 0 sends the exact Prompt v1 task text (default ranking line)
 follow-up from document revision 2 in the same conversation. Both turns are stored in staging.api_returns
 (test database); Claude extracts them into Shopping Query Returns.
 
-If a provider refuses the approximate Houston user_location on the web_search tool, the run is retried without
+If a provider refuses the approximate user_location (the query's town) on the web_search tool, the run is retried without
 it and the stored location says so. If it refuses previous_response_id, turn 1 resends the conversation instead.
 
 Settings:
@@ -20,7 +20,8 @@ Settings:
                    variants t4-t6 (Prompt v1 revision 4) run when named here, for example
                    hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6. t1-t4 carry the town as the
                    approximate user_location ("near me" needs it); t5 and t6 name the place in the words and
-                   carry no location.
+                   carry no location. QUERY_IDS=rotation runs tonight's ZIP (loader/rotation.py, Central
+                   date), tasks 1-6; task 5 only where the ZIP has an area name.
 Keys are never printed.
 """
 import json
@@ -35,6 +36,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "loader"))
 
 import build_return_bundle as prompts  # noqa: E402  (task wording lives in one place)
+import rotation  # noqa: E402
 
 PROVIDERS = {
     "openai": {"api": "https://api.openai.com/v1", "key": "OPENAI_API_KEY", "agent": "openai-api",
@@ -44,7 +46,18 @@ PROVIDERS = {
 }
 FOLLOW_UP = "List the phone number and website for each firm you named."
 CENTRAL = timezone(timedelta(hours=-6))
-HOUSTON = {"type": "approximate", "country": "US", "region": "Texas", "city": "Houston"}
+
+
+def location_for(qid):
+    """The query's own town as the approximate user_location."""
+    return {"type": "approximate", "country": "US", "region": "Texas", "city": prompts.town_zip(qid)[0]}
+
+
+def chosen_query_ids(setting, today):
+    if setting.strip().lower() == "rotation":
+        return rotation.query_ids(today)
+    return [q.strip() for q in setting.split(",") if q.strip()] or \
+        ["hvac-houston-77002-t1", "hvac-houston-77002-t2", "hvac-houston-77002-t3"]
 
 
 class ApiError(RuntimeError):
@@ -112,23 +125,23 @@ def refused(exc, word):
     return isinstance(exc, ApiError) and exc.code in (400, 422) and word in exc.detail
 
 
-def ask(cfg, model, text, history, prev, use_location):
-    """One turn. Returns (response, use_location, used_prev)."""
+def ask(cfg, model, text, history, prev, location):
+    """One turn. location: the user_location, or None. Returns (response, location used, used_prev)."""
     tool = {"type": "web_search"}
-    if use_location:
-        tool["user_location"] = HOUSTON
+    if location:
+        tool["user_location"] = location
     body = {"model": model, "tools": [tool]}
     if prev:
         body.update(input=text, previous_response_id=prev)
     else:
         body["input"] = history + [{"role": "user", "content": text}] if history else text
     try:
-        return call(cfg, "POST", "/responses", body), use_location, bool(prev)
+        return call(cfg, "POST", "/responses", body), location, bool(prev)
     except ApiError as exc:
-        if use_location and refused(exc, "location"):
-            return ask(cfg, model, text, history, prev, False)
+        if location and refused(exc, "location"):
+            return ask(cfg, model, text, history, prev, None)
         if prev and refused(exc, "previous_response"):
-            return ask(cfg, model, text, history, None, use_location)
+            return ask(cfg, model, text, history, None, location)
         raise
 
 
@@ -142,10 +155,9 @@ def main():
     if base:
         cfg["api"] = base
     model = pick_model(cfg, provider)
-    qids = [q.strip() for q in os.environ.get("QUERY_IDS", "").split(",") if q.strip()] or \
-        ["hvac-houston-77002-t1", "hvac-houston-77002-t2", "hvac-houston-77002-t3"]
-    print("%s shopping query run: model %s, %d tasks, location Houston TX (approximate)" % (provider, model, len(qids)))
-    failures, use_location = 0, True
+    qids = chosen_query_ids(os.environ.get("QUERY_IDS", ""), datetime.now(CENTRAL).date())
+    print("%s shopping query run: model %s, %d tasks: %s" % (provider, model, len(qids), ", ".join(qids)))
+    failures = 0
     with connect() as con:
         for qid in qids:
             task, rank_line = prompts.expected_task(cfg["agent"], qid)
@@ -153,7 +165,7 @@ def main():
             started = datetime.now(CENTRAL).replace(microsecond=0)
             run_id = "%s__%s__r1__%s" % (cfg["agent"], qid, started.strftime("%Y%m%dT%H%M%S%z"))
             prev, history = None, []
-            use_location = int(qid[-1]) <= 4
+            use_location = location_for(qid) if int(qid[-1]) <= 4 else None
             for turn, text in ((0, prompt), (1, FOLLOW_UP)):
                 at = datetime.now(CENTRAL).replace(microsecond=0)
                 out, cites, resp, err = None, None, None, None
@@ -177,7 +189,7 @@ def main():
                 except Exception as exc:  # noqa: BLE001 — record the failure and carry on
                     err = str(exc)[:1000]
                     failures += 1
-                location = (dict(HOUSTON) if use_location else
+                location = (dict(use_location) if use_location else
                             {"type": "none", "note": "no location by design (Prompt v1 rev 4, task %s)" % qid[-1]}
                             if int(qid[-1]) > 4 else {"type": "none", "note": "provider refused user_location"})
                 with con.cursor() as cur:
