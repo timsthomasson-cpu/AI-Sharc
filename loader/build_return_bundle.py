@@ -19,6 +19,11 @@ import json
 import os
 import re
 import sys
+from datetime import date
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import rotation  # noqa: E402  (the five ZIPs, their towns and the nightly rotation)
 
 PROMPT_VERSIONS = {"v1"}
 
@@ -40,15 +45,16 @@ TASK = "Find all HVAC firms whose service area includes {town}, TX {zip} for {se
 # Everyday-wording variants (Shopping Query Prompt v1 revision 4, Spec v2.16 §3; approved by Tim 2026-12-01).
 # They run beside tasks 1-3, which stay unchanged as the control. Each is AC repair, so the firms they name
 # are audited under task 2 of the same town and ZIP. t4 "near me" carries the town as the API user_location;
-# t5 names the area people use for the ZIP (the area_name term in reference.area_search_terms); t6 names the town.
+# t5 names the area people use for the ZIP (rotation.py); t6 names the town.
 VARIANT_TASK = {
     4: "Who's the best AC repair company near me?",
     5: "Best AC repair in {area}",
     6: "Who should I call for AC repair in {town}, TX?",
 }
-# The area name per ZIP for task 5, from reference.area_search_terms (area_name). Add a ZIP here when its
-# town's list is built.
-AREA_NAME = {"77002": "Downtown Houston"}
+# The area name per ZIP for task 5, kept in rotation.py.
+AREA_NAME = {z: a["area_name"] for z, a in rotation.AREAS.items() if a["area_name"]}
+# Agents whose nightly tasks follow the rotation; a file for another ZIP on a rotation night is reported.
+NIGHTLY = {"meta-muse", "meta-metaai", "openai-chatgpt", "google-gemini", "openai-dots"}
 RANK_LINE = {
     "meta-muse": "Rank the firms you find, using Muse ranking.",
     "default": ("Rank the firms you find using your own assessment, not a ranking copied from another site, "
@@ -73,8 +79,11 @@ def iso(ts):
 
 
 def town_zip(qid):
-    parts = qid.split("-")          # hvac-houston-77002-t1 ; hvac-san-antonio-78217-t2
+    parts = qid.split("-")          # hvac-houston-77002-t1 ; hvac-sanantonio-78230-t2 ; hvac-san-antonio-78217-t2
     zip_code = parts[-2]
+    area = rotation.AREAS.get(zip_code)
+    if area and "".join(parts[1:-2]) == area["slug"]:
+        return area["town"], zip_code       # the query_id drops the space in "San Antonio" (Spec s.13)
     town = " ".join(p.capitalize() for p in parts[1:-2])
     return town, zip_code
 
@@ -84,7 +93,7 @@ def expected_task(agent, qid):
     n = int(qid[-1])
     if n in VARIANT_TASK:
         if n == 5 and zip_code not in AREA_NAME:
-            raise ExtractError("no area name for ZIP %s (reference.area_search_terms)" % zip_code)
+            raise ExtractError("no area name for ZIP %s (loader/rotation.py)" % zip_code)
         task = VARIANT_TASK[n].format(town=town, area=AREA_NAME.get(zip_code, town))
     else:
         task = TASK.format(town=town, zip=zip_code, service=SERVICES[n])
@@ -161,8 +170,20 @@ def build_run(folder, md_name, m):
     return {"file": md_name, "file_hash": hashlib.sha256(raw).hexdigest(), "run": run, "firms": firms}
 
 
+def off_rotation(m):
+    """A warning when a nightly agent's file is for another ZIP than its night's; None otherwise."""
+    if m["agent"] not in NIGHTLY:
+        return None
+    ts = m["ts"]
+    night = date(int(ts[:4]), int(ts[4:6]), int(ts[6:8]))
+    want, got = rotation.zip_for(night), m["qid"].split("-")[-2]
+    if want == got:
+        return None
+    return "ZIP %s on the night of %s, which is %s's" % (got, night.isoformat(), want)
+
+
 def main(folder, out):
-    runs, waiting, problems = [], [], []
+    runs, waiting, problems, warnings = [], [], [], []
     for name in sorted(os.listdir(folder)):
         if not name.endswith("__observation.md"):
             continue
@@ -170,6 +191,9 @@ def main(folder, out):
         if not m:
             problems.append({"file": name, "reason": "file name does not follow the template pattern"})
             continue
+        warn = off_rotation(m)
+        if warn:
+            warnings.append({"file": name, "warning": warn})
         if not os.path.exists(os.path.join(folder, name.replace("__observation.md", "__extract.json"))):
             waiting.append(name)
             continue
@@ -177,7 +201,7 @@ def main(folder, out):
             runs.append(build_run(folder, name, m))
         except (ExtractError, ValueError, KeyError) as exc:
             problems.append({"file": name, "reason": str(exc)})
-    bundle = {"runs": runs, "waiting_for_extract": waiting, "problems": problems}
+    bundle = {"runs": runs, "waiting_for_extract": waiting, "problems": problems, "warnings": warnings}
     with open(out, "w", encoding="utf-8") as fh:
         json.dump(bundle, fh, ensure_ascii=False, indent=1)
     return bundle
@@ -190,3 +214,5 @@ if __name__ == "__main__":
     print("%d runs built, %d waiting for extract, %d problems" % (len(b["runs"]), len(b["waiting_for_extract"]), len(b["problems"])))
     for p in b["problems"]:
         print("  problem: %s: %s" % (p["file"], p["reason"]))
+    for w in b["warnings"]:
+        print("  warning (loaded all the same): %s: %s" % (w["file"], w["warning"]))
