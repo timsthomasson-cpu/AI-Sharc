@@ -25,6 +25,9 @@ recorded answer and are not rank or audit evidence; Claude checks each reason ag
 
 Settings: DATABASE_URL, OPENAI_API_KEY and/or META_MODEL_API_KEY; AGENTS (default 'openai-api,meta-api');
 QUERY_LIKE (default 'hvac-houston-77002-%'); DRY_RUN=1 lists the questions without asking them.
+RUN_FIRM_IDS (comma separated): ask question 4 about just these firms, whatever their grade, on each latest run
+that did not name them; the outlier rules above are not used. Example: RUN_FIRM_IDS=rmp-plumbing with
+QUERY_LIKE=hvac-houston-77002-t2 asks each agent once.
 Keys are never printed.
 """
 import json
@@ -81,6 +84,24 @@ select * from (
 order by query_id, agent_rank nulls last, name_as_given
 """
 
+# RUN_FIRM_IDS: the given firms on each latest run that has no mention linked to them.
+FIRMS_SQL = r"""
+with latest as (
+  select distinct on (query_id) run_id, query_id from agent_runs
+  where split_part(run_id, '__', 1) = %(agent)s and query_id like %(like)s
+  order by query_id, checked_at desc)
+select l.run_id, l.query_id, f.name, null::int, null::int, 'not named'::text
+from latest l cross join firms f
+where f.firm_id = any(%(ids)s)
+  and not exists (select 1 from agent_run_firms m where m.run_id = l.run_id and m.firm_id = f.firm_id)
+order by l.query_id, f.name
+"""
+
+
+def stored_location(loc):
+    """The user_location the run was asked with (staging.api_returns.location), or None when it had none."""
+    return dict(loc) if loc and loc.get("type") not in (None, "none") else None
+
 
 def question(name, rank, n, grade):
     if grade == "not named":
@@ -109,6 +130,7 @@ def main():
     dry = os.environ.get("DRY_RUN") == "1"
     like = os.environ.get("QUERY_LIKE", "hvac-houston-77002-%")
     agents = [a.strip() for a in os.environ.get("AGENTS", "openai-api,meta-api").split(",") if a.strip()]
+    ids = [x.strip() for x in os.environ.get("RUN_FIRM_IDS", "").split(",") if x.strip()]
     failures = asked = skipped = 0
     with connect() as con, con.cursor() as cur:
         for agent in agents:
@@ -116,9 +138,12 @@ def main():
             if not dry and not os.environ.get(cfg["key"]):
                 print("%s: %s not set, skipped" % (agent, cfg["key"]))
                 continue
-            cur.execute(OUTLIERS_SQL, {"agent": agent, "like": like})
+            if ids:
+                cur.execute(FIRMS_SQL, {"agent": agent, "like": like, "ids": ids})
+            else:
+                cur.execute(OUTLIERS_SQL, {"agent": agent, "like": like})
             rows = cur.fetchall()
-            print("%s: %d outlier questions on its latest runs (%s)" % (agent, len(rows), "dry run" if dry else "asking"))
+            print("%s: %d follow-up questions on its latest runs (%s)" % (agent, len(rows), "dry run" if dry else "asking"))
             for run_id, query_id, name, rank, n, grade in rows:
                 text = question(name, rank, n, grade)
                 cur.execute("select 1 from staging.api_returns where run_id = %s and prompt = %s and error is null",
@@ -128,15 +153,15 @@ def main():
                     print("  %s: already asked: %s" % (run_id, text))
                     continue
                 if dry:
-                    print("  %s #%d (%s): %s" % (query_id, rank, grade or "no grade", text))
+                    print("  %s %s (%s): %s" % (query_id, "#%d" % rank if rank else "-", grade or "no grade", text))
                     continue
-                cur.execute("select turn, model, response->>'id', (location->>'type') <> 'none' from staging.api_returns "
+                cur.execute("select turn, model, response->>'id', location from staging.api_returns "
                             "where run_id = %s and error is null order by turn desc limit 1", (run_id,))
                 last = cur.fetchone()
                 if not last:
                     print("  %s: no stored turns, skipped" % run_id)
                     continue
-                turn, model, prev, use_location = last[0] + 1, last[1], last[2], bool(last[3])
+                turn, model, prev, use_location = last[0] + 1, last[1], last[2], stored_location(last[3])
                 at = datetime.now(Q.CENTRAL).replace(microsecond=0)
                 out, cites, resp, err = None, None, None, None
                 try:
@@ -145,7 +170,7 @@ def main():
                 except Exception as exc:  # noqa: BLE001 — record the failure and carry on
                     err = str(exc)[:1000]
                     failures += 1
-                location = dict(Q.HOUSTON) if use_location else {"type": "none", "note": "provider refused user_location"}
+                location = use_location or {"type": "none", "note": "none on this turn"}
                 cur.execute(
                     "insert into staging.api_returns (run_id, agent, query_id, turn, requested_at, model, location, "
                     "prompt, output_text, citations, response, error) values (%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s::jsonb,%s::jsonb,%s) "
