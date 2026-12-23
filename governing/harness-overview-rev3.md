@@ -1,6 +1,6 @@
 # AI Sharc Harness Overview
 
-**Revision 2, 23 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #115 and Audit Specification v2.36.
+**Revision 3, 23 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #116 and Audit Specification v2.36.
 
 This is a high-level description, not a rulebook. Where it differs from the Audit Specification or the Shopping Query Prompt, those documents win and this one is corrected.
 
@@ -111,7 +111,7 @@ flowchart LR
 | **Total** | **7,667** |
 
 - **Industry list.** The current Texas HVAC licenses (18,949 records) are kept apart as a reference list. A license holder joins the firm list only when a website or place listing is found for it.
-- **Matching.** Two records count as one firm only at 70% confidence or more. Place ID, website, street address, phone and name are weighed together. Phones shared by unrelated firms do not count.
+- **Matching.** Two records count as one firm only at 70% confidence or more. Place ID, website, street address, phone and name are weighed together. Phones shared by unrelated firms do not count, and a name made only of trade and place words, such as "San Antonio AC Repair", matches only an identical name.
 - **Service area.** The ZIPs a firm serves come from its website. If it states none, its home town is used as a stand-in.
 - **Left out.** Permanently or temporarily closed firms, directory listings and commercial-only firms are not audited. A firm whose identity cannot be confirmed is capped at D.
 
@@ -232,7 +232,6 @@ An agent's reason is its own account, given afterward, so it is always checked a
 | Gap | Effect | Status |
 |---|---|---|
 | Monthly re-audits and the monthly grade comparison are approved and the audit code is ready, but no scheduled task starts them | Current audits were made under several specification versions, mostly v2.29 | Needs scheduling |
-| The database rules that match agents' answers to firms treat only Houston as a place word | In the new ZIPs, firms with names like "Dallas HVAC Services" could be linked to the wrong firm | Needs a database change before 29 December |
 | The weekly Meta lookup covers Houston firms only | Meta listings are not checked for new ZIPs; that Item carries no points | Needs a longer firm list |
 | The automatic outlier list still selects firms from version 2.14 audits | Outliers must be chosen by name for now | Needs a code change |
 | The Railway reader does not check a site's robots.txt rules before opening a page, although the specification says to respect them; Tim's PC reader does check | Pages a site asks crawlers to skip could be read | Needs a code change |
@@ -249,3 +248,4 @@ A pull request that changes what this document describes also updates it, with a
 |---|---|---|---|
 | 1 | 23 December 2026 | Pull request #113, Specification v2.36 | First version. Includes that day's merges: correct town names for new ZIPs (#111), the five-ZIP rotation (#112), and outlier questions for chosen firms (#113). |
 | 2 | 23 December 2026 | Pull request #115 | Website search and firm lookup use the firm's own area instead of Houston only. |
+| 3 | 23 December 2026 | Pull request #116 | Firm matching treats the five shopping-query towns and their metro cities as place words, as Houston already was. |
