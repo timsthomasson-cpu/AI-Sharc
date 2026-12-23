@@ -38,6 +38,7 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
+import meta_access  # noqa: E402
 import openai_shopping_query as Q  # noqa: E402  (providers, calls and the web-search turn live there)
 
 AGENT_PROVIDER = {"openai-api": "openai", "meta-api": "meta"}
@@ -144,6 +145,8 @@ def main():
                 cur.execute(OUTLIERS_SQL, {"agent": agent, "like": like})
             rows = cur.fetchall()
             print("%s: %d follow-up questions on its latest runs (%s)" % (agent, len(rows), "dry run" if dry else "asking"))
+            if agent == "meta-api" and rows and not dry:
+                meta_access.record(cfg, Q.call, con, "follow-up questions")
             for run_id, query_id, name, rank, n, grade in rows:
                 text = question(name, rank, n, grade)
                 cur.execute("select 1 from staging.api_returns where run_id = %s and prompt = %s and error is null",
