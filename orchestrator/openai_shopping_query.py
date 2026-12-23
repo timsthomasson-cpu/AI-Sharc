@@ -21,7 +21,7 @@ Settings:
                    hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6. t1-t4 carry the town as the
                    approximate user_location ("near me" needs it); t5 and t6 name the place in the words and
                    carry no location. QUERY_IDS=rotation runs tonight's ZIP (loader/rotation.py, Central
-                   date), tasks 1-6; task 5 only where the ZIP has an area name.
+                   date), tasks 1-6 (task 5 where the ZIP has an area name).
 Keys are never printed.
 """
 import json

@@ -45,14 +45,13 @@ TASK = "Find all HVAC firms whose service area includes {town}, TX {zip} for {se
 # Everyday-wording variants (Shopping Query Prompt v1 revision 4, Spec v2.16 §3; approved by Tim 2026-12-01).
 # They run beside tasks 1-3, which stay unchanged as the control. Each is AC repair, so the firms they name
 # are audited under task 2 of the same town and ZIP. t4 "near me" carries the town as the API user_location;
-# t5 names the area people use for the ZIP (the area_name term in reference.area_search_terms); t6 names the town.
+# t5 names the area people use for the ZIP (rotation.py); t6 names the town.
 VARIANT_TASK = {
     4: "Who's the best AC repair company near me?",
     5: "Best AC repair in {area}",
     6: "Who should I call for AC repair in {town}, TX?",
 }
-# The area name per ZIP for task 5, from reference.area_search_terms (area_name). Add it in rotation.py when a
-# town's list is built.
+# The area name per ZIP for task 5, kept in rotation.py.
 AREA_NAME = {z: a["area_name"] for z, a in rotation.AREAS.items() if a["area_name"]}
 # Agents whose nightly tasks follow the rotation; a file for another ZIP on a rotation night is reported.
 NIGHTLY = {"meta-muse", "meta-metaai", "openai-chatgpt", "google-gemini", "openai-dots"}
@@ -94,7 +93,7 @@ def expected_task(agent, qid):
     n = int(qid[-1])
     if n in VARIANT_TASK:
         if n == 5 and zip_code not in AREA_NAME:
-            raise ExtractError("no area name for ZIP %s (reference.area_search_terms)" % zip_code)
+            raise ExtractError("no area name for ZIP %s (loader/rotation.py)" % zip_code)
         task = VARIANT_TASK[n].format(town=town, area=AREA_NAME.get(zip_code, town))
     else:
         task = TASK.format(town=town, zip=zip_code, service=SERVICES[n])

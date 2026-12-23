@@ -11,13 +11,14 @@ import sys
 from datetime import date, timedelta
 
 # zip -> town, query_id town (spaces and punctuation removed, Spec s.13), area name for task 5
-# (reference.area_search_terms, area_name; None = no task 5 until the ZIP's list is built).
+# (chosen 2026-12-23 at Tim's request: a name used for part of the ZIP, with its city; for the two small towns,
+# which have none, the county. None = no task 5 for that ZIP).
 AREAS = {
     "77002": {"town": "Houston", "slug": "houston", "area_name": "Downtown Houston"},
-    "75024": {"town": "Plano", "slug": "plano", "area_name": None},
-    "78230": {"town": "San Antonio", "slug": "sanantonio", "area_name": None},
-    "77833": {"town": "Brenham", "slug": "brenham", "area_name": None},
-    "75961": {"town": "Nacogdoches", "slug": "nacogdoches", "area_name": None},
+    "75024": {"town": "Plano", "slug": "plano", "area_name": "Legacy West, Plano"},
+    "78230": {"town": "San Antonio", "slug": "sanantonio", "area_name": "Vance Jackson, San Antonio"},
+    "77833": {"town": "Brenham", "slug": "brenham", "area_name": "Washington County, Texas"},
+    "75961": {"town": "Nacogdoches", "slug": "nacogdoches", "area_name": "Nacogdoches County, Texas"},
 }
 ORDER = ["77002", "75024", "78230", "77833", "75961"]
 START = date(2026, 12, 29)      # first night of the rotation; Houston 77002 every night before it

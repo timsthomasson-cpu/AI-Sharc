@@ -40,9 +40,23 @@ class TestRotation(unittest.TestCase):
         self.assertIn("includes San Antonio, TX 78230 for AC repair",
                       b.expected_task("meta-muse", "hvac-sanantonio-78230-t2")[0])
 
-    def test_task_5_only_with_an_area_name(self):
-        self.assertEqual(len(r.query_ids(date(2026, 12, 29))), 6)
-        self.assertEqual([q[-2:] for q in r.query_ids(date(2026, 12, 30))], ["t1", "t2", "t3", "t4", "t6"])
+    def test_task_5_names_the_area(self):
+        for i in range(5):
+            self.assertEqual(len(r.query_ids(r.START + timedelta(i))), 6)
+        for qid, want in (("hvac-houston-77002-t5", "Best AC repair in Downtown Houston"),
+                          ("hvac-plano-75024-t5", "Best AC repair in Legacy West, Plano"),
+                          ("hvac-sanantonio-78230-t5", "Best AC repair in Vance Jackson, San Antonio"),
+                          ("hvac-brenham-77833-t5", "Best AC repair in Washington County, Texas"),
+                          ("hvac-nacogdoches-75961-t5", "Best AC repair in Nacogdoches County, Texas")):
+            self.assertEqual(b.expected_task("openai-api", qid)[0], want)
+
+    def test_task_5_left_out_without_an_area_name(self):
+        saved = r.AREAS["75024"]["area_name"]
+        r.AREAS["75024"]["area_name"] = None
+        try:
+            self.assertEqual([q[-2:] for q in r.query_ids(date(2026, 12, 30))], ["t1", "t2", "t3", "t4", "t6"])
+        finally:
+            r.AREAS["75024"]["area_name"] = saved
 
     def test_off_rotation_is_a_warning(self):
         def m(agent, qid, ts):

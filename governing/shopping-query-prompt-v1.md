@@ -116,7 +116,17 @@ All three variants are AC repair. Each is followed by the same ranking line as t
 | 5 — area name | hvac-houston-77002-t5 | Best AC repair in Downtown Houston | None. The area is the name people use for the ZIP, from the town's area search terms (area_name). |
 | 6 — town | hvac-houston-77002-t6 | Who should I call for AC repair in Houston, TX? | None. |
 
-For another ZIP, tasks 4 and 6 use its own town (the API's user_location for tasks 1 to 4 is that night's town), and task 5 uses its area name from reference.area_search_terms. A ZIP with no area name has no task 5 until its list is built; today only 77002 has one.
+For another ZIP, tasks 4 and 6 use its own town (the API's user_location for tasks 1 to 4 is that night's town), and task 5 uses its area name:
+
+| ZIP | Area name in task 5 | Why |
+|---|---|---|
+| 77002 | Downtown Houston | In use since 1 December 2026 |
+| 75024 | Legacy West, Plano | The best-known district in the ZIP |
+| 78230 | Vance Jackson, San Antonio | Neighbourhood in the ZIP, named for its main road |
+| 77833 | Washington County, Texas | Small town with no area name in common use, so its county |
+| 75961 | Nacogdoches County, Texas | Small town with no area name in common use, so its county |
+
+The names were chosen by Claude on 2026-12-23 at Tim's request. A ZIP added later has no task 5 until its area name is chosen.
 
 Firms the variants name are matched to the firm list like any other run and are audited under task 2 (AC repair) of the same town and ZIP. No audit is run under a t4 to t6 query_id. The variants are an experiment for comparing wording; they never change a grade.
 
@@ -133,7 +143,7 @@ Every agent runs the same ZIP on the same night, so the agents can be compared w
 | ChatGPT | openai-chatgpt | 1 to 3, one task each | 8:45, 9:00, 9:15 pm |
 | Gemini | google-gemini | 1 to 3, one action each | 9:30, 9:45, 10:00 pm (has been running up to an hour early) |
 | Dots | openai-dots | 1 to 3, one task each | 10:15, 10:30, 10:45 pm |
-| OpenAI API, Meta Model API | openai-api, meta-api | 1 to 6 (task 5 only where the ZIP has an area name) | 8:40 pm, started by Claude |
+| OpenAI API, Meta Model API | openai-api, meta-api | 1 to 6 | 8:40 pm, started by Claude |
 
 ### What changes in each scheduled task
 
