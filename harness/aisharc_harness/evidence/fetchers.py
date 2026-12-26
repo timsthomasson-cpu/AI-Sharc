@@ -631,7 +631,13 @@ def parse_json_ld(html: str, visible: Optional[Dict[str, str]] = None) -> Dict[s
     nodes: List[Dict[str, Any]] = []
     for obj in found:
         if isinstance(obj, dict) and "@graph" in obj:
-            nodes.extend([n for n in obj["@graph"] if isinstance(n, dict)])
+            # Some sites publish "@graph": true or a single object instead of a
+            # list; take the dicts only (a bool here crashed the audit, Dec 2026).
+            graph = obj["@graph"]
+            if isinstance(graph, dict):
+                graph = [graph]
+            nodes.extend([n for n in graph if isinstance(n, dict)]
+                         if isinstance(graph, list) else [])
         elif isinstance(obj, dict):
             nodes.append(obj)
         elif isinstance(obj, list):
@@ -641,6 +647,9 @@ def parse_json_ld(html: str, visible: Optional[Dict[str, str]] = None) -> Dict[s
         types = node.get("@type")
         if isinstance(types, str):
             types = [types]
+        if not isinstance(types, list):
+            continue
+        types = [t for t in types if isinstance(t, str)]
         if types and any("LocalBusiness" in t or t in (
                 "HVACBusiness", "HomeAndConstructionBusiness",
                 "GeneralContractor", "Plumber", "Electrician",
