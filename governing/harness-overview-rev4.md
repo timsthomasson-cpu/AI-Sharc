@@ -39,7 +39,7 @@ flowchart TB
 | Gemini (Google) | Three scheduled actions | 1 to 3 | 9:30, 9:45, 10:00 pm; often runs early |
 | Dots (OpenAI) | Three scheduled tasks | 1 to 3 | 10:15, 10:30, 10:45 pm |
 | OpenAI API | Railway, Responses API with web search | 1 to 6 | 8:40 pm Mondays; nightly from 29 December |
-| Meta Model API | Railway, web search; from Google Cloud (Cloud Run job meta-shopping-query, project ai-sharc-prod, us-east4) once set up, because Meta refuses calls from Railway since 21 Dec 2026 (docs/google-cloud-meta-job.md) | 1 to 6 | Same as the OpenAI API |
+| Meta Model API | Railway, web search; from Google Cloud (Cloud Run job meta-shopping-query, project ID ai-sharc-pro, us-east4) once set up, because Meta refuses calls from Railway since 21 Dec 2026 (docs/google-cloud-meta-job.md) | 1 to 6 | Same as the OpenAI API |
 
 The two APIs keep no memory between runs, so they act as a control for the signed-in agents.
 
