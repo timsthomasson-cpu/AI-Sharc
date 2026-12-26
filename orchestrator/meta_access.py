@@ -20,6 +20,15 @@ IPINFO = "https://ipinfo.io/json"
 TRACE = "https://www.cloudflare.com/cdn-cgi/trace"
 
 
+
+def server_region():
+    """Where this run starts from: the Railway region, or 'gcp:<job>' for the Google Cloud Run job."""
+    if os.environ.get("RAILWAY_REPLICA_REGION"):
+        return os.environ["RAILWAY_REPLICA_REGION"]
+    if os.environ.get("CLOUD_RUN_JOB"):
+        return "gcp:%s" % os.environ["CLOUD_RUN_JOB"]
+    return None
+
 def fetch(url):
     req = urllib.request.Request(url, headers={"User-Agent": "curl/8", "Accept": "application/json, text/plain"})
     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -77,8 +86,8 @@ def record(cfg, call, con, purpose):
         row = outbound()
         row["api_ip"] = api_address(cfg["api"])
         row["models"], row["error"] = models_listed(cfg, call)
-        row.update(purpose=purpose, api_base=cfg["api"], server_region=os.environ.get("RAILWAY_REPLICA_REGION"),
-                   deployment_id=os.environ.get("RAILWAY_DEPLOYMENT_ID"))
+        row.update(purpose=purpose, api_base=cfg["api"], server_region=server_region(),
+                   deployment_id=os.environ.get("RAILWAY_DEPLOYMENT_ID") or os.environ.get("CLOUD_RUN_EXECUTION"))
         print("meta access: from %s (%s; second lookup %s %s), %s, to %s: %s" % (
             row["ip"], row["country"], row["ip_2"], row["country_2"], row["network"], row["api_ip"],
             "error " + row["error"] if row["error"] else "%d models listed" % len(row["models"])))
