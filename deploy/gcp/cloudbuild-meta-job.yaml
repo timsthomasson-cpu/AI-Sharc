@@ -7,6 +7,10 @@ substitutions:
   _REPO: ai-sharc
   _JOB: meta-shopping-query
   _RUNNER: ai-sharc-runner
+  # Cloud Scheduler trigger for the job (Tim 2026-12-26: schedule kept in this file, changed by pull request).
+  _SCHEDULER: meta-weekly
+  _SCHEDULE: "40 20 * * 1"
+  _TIME_ZONE: America/Chicago
   _QUERY_IDS: hvac-houston-77002-t1,hvac-houston-77002-t2,hvac-houston-77002-t3,hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6
 steps:
   - id: build
@@ -27,5 +31,22 @@ steps:
            "--memory", "1Gi", "--cpu", "1",
            "--set-env-vars", "^;^RUN_TASK=meta_shopping_query;QUERY_IDS=${_QUERY_IDS}",
            "--set-secrets", "META_MODEL_API_KEY=META_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest"]
+  - id: schedule
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        if gcloud scheduler jobs describe "${_SCHEDULER}" --location "${_REGION}" >/dev/null 2>&1; then
+          gcloud scheduler jobs update http "${_SCHEDULER}" --location "${_REGION}" \
+            --schedule "${_SCHEDULE}" --time-zone "${_TIME_ZONE}"
+        else
+          gcloud scheduler jobs create http "${_SCHEDULER}" --location "${_REGION}" \
+            --schedule "${_SCHEDULE}" --time-zone "${_TIME_ZONE}" --http-method POST \
+            --uri "https://run.googleapis.com/v2/projects/${PROJECT_ID}/locations/${_REGION}/jobs/${_JOB}:run" \
+            --oauth-service-account-email "${_RUNNER}@${PROJECT_ID}.iam.gserviceaccount.com"
+        fi
+        gcloud scheduler jobs describe "${_SCHEDULER}" --location "${_REGION}" --format "value(schedule,timeZone,state)"
 options:
   logging: CLOUD_LOGGING_ONLY
