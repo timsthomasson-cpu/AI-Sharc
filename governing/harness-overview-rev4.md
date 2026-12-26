@@ -1,6 +1,6 @@
 # AI Sharc Harness Overview
 
-**Revision 3, 23 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #116 and Audit Specification v2.36.
+**Revision 4, 26 December 2026.** Requested by Tim. Internal. Describes the harness on the repository's main branch through pull request #120 and Audit Specification v2.36.
 
 This is a high-level description, not a rulebook. Where it differs from the Audit Specification or the Shopping Query Prompt, those documents win and this one is corrected.
 
@@ -39,7 +39,7 @@ flowchart TB
 | Gemini (Google) | Three scheduled actions | 1 to 3 | 9:30, 9:45, 10:00 pm; often runs early |
 | Dots (OpenAI) | Three scheduled tasks | 1 to 3 | 10:15, 10:30, 10:45 pm |
 | OpenAI API | Railway, Responses API with web search | 1 to 6 | 8:40 pm Mondays; nightly from 29 December |
-| Meta Model API | Railway, web search | 1 to 6 | Same as the OpenAI API |
+| Meta Model API | Railway, web search; from Google Cloud (Cloud Run job meta-shopping-query, project ai-sharc-prod, us-east4) once set up, because Meta refuses calls from Railway since 21 Dec 2026 (docs/google-cloud-meta-job.md) | 1 to 6 | Same as the OpenAI API |
 
 The two APIs keep no memory between runs, so they act as a control for the signed-in agents.
 
@@ -249,3 +249,4 @@ A pull request that changes what this document describes also updates it, with a
 | 1 | 23 December 2026 | Pull request #113, Specification v2.36 | First version. Includes that day's merges: correct town names for new ZIPs (#111), the five-ZIP rotation (#112), and outlier questions for chosen firms (#113). |
 | 2 | 23 December 2026 | Pull request #115 | Website search and firm lookup use the firm's own area instead of Houston only. |
 | 3 | 23 December 2026 | Pull request #116 | Firm matching treats the five shopping-query towns and their metro cities as place words, as Houston already was. |
+| 4 | 26 December 2026 | Pull request #120 | The Meta Model API runs can run from Google Cloud as a Cloud Run job (same image); the Meta access log records 'gcp:<job>' as the starting point. |

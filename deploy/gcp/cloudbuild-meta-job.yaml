@@ -1,0 +1,29 @@
+# Google Cloud Build: build the harness image and create or update the Cloud Run job that runs the
+# weekly Meta Model API shopping queries from Google Cloud (option 3, Tim 2026-12-24 / 2026-12-26).
+# Project ai-sharc-prod, region us-east4. Runs from a Cloud Build trigger on the GitHub repo
+# (see docs/google-cloud-meta-job.md). Secrets live in Secret Manager, never in this file.
+substitutions:
+  _REGION: us-east4
+  _REPO: ai-sharc
+  _JOB: meta-shopping-query
+  _QUERY_IDS: hvac-houston-77002-t1,hvac-houston-77002-t2,hvac-houston-77002-t3,hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "harness/Dockerfile",
+           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/harness:${SHORT_SHA}", "."]
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/harness:${SHORT_SHA}"]
+  - id: deploy-job
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args: ["run", "jobs", "deploy", "${_JOB}",
+           "--image", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/harness:${SHORT_SHA}",
+           "--region", "${_REGION}",
+           "--tasks", "1", "--max-retries", "0", "--task-timeout", "3600s",
+           "--memory", "1Gi", "--cpu", "1",
+           "--set-env-vars", "^;^RUN_TASK=meta_shopping_query;QUERY_IDS=${_QUERY_IDS}",
+           "--set-secrets", "META_MODEL_API_KEY=META_API_KEY:latest,DATABASE_URL=DATABASE_URL:latest"]
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -15,7 +15,7 @@
 | AI Sharc Audit Specification | v2.36 (2026-12-22, amended 2026-12-23 and 2026-12-26) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.36.md |
 | Definition of Terms | Rev 8.9 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.9.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
-| Harness Overview | Rev 3 (2026-12-23) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev3.md |
+| Harness Overview | Rev 4 (2026-12-26) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev4.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
 | Shopping Query Prompt | v1, document revision 8 (2026-12-23) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
 | Field Mapping for Shopping Agents | RETIRED 2026-11-28 (last revision Rev 5, 2026-11-22; a Drive-only Rev 6 of 2026-11-24 was never live) | Retired with agent audits: agents answer shopping queries only, and the audit rubric is the Licensed Home Trade Field Mapping | — | field-mapping-for-shopping-agents-rev5.md kept as a record |
