@@ -12,18 +12,22 @@
 2. **Secret `DATABASE_URL`** — Security → Secret Manager → Create secret, name `DATABASE_URL`, value = the test database connection string (the same value as Railway's `DATABASE_URL`: in Supabase, project *Test AI Sharc Orchestrator*, **Connect** → *Session pooler* URI, with the database password filled in). Test database only.
 3. **Image repository** — done 26 Dec 2026: Artifact Registry repository `ai-sharc`, format Docker, mode Standard, location type Region, region `us-east4`.
 4. **Permissions** — done 26 Dec 2026. This project has no Compute Engine default account, so a dedicated service account `ai-sharc-runner@ai-sharc-pro.iam.gserviceaccount.com` builds the image and runs the job. Its project roles: *Cloud Run Admin*, *Service Account User*, *Artifact Registry Writer*, *Secret Manager Secret Accessor*, *Logs Writer*. The build file deploys the job with `--service-account` set to it.
-5. **Connect the repository** — Cloud Build → Triggers → region `us-east4` → *Connect repository* → GitHub (Cloud Build GitHub App) → sign in to GitHub as timsthomasson-cpu and allow access to `AI-Sharc` only.
-6. **Create the trigger** — Cloud Build → Triggers → *Create trigger*: name `meta-job-deploy`, region `us-east4`, event *Push to a branch*, repository `AI-Sharc`, branch `^main$`, *Included files filter*: `harness/**`, `orchestrator/**`, `loader/**`, `deploy/gcp/**`; configuration *Cloud Build configuration file*, location `deploy/gcp/cloudbuild-meta-job.yaml`; service account = `ai-sharc-runner`. Save, then press **Run** on the trigger once (branch main). The first build takes about 5–10 minutes and creates the job.
+5. *(Done 26 Dec 2026: connection github-ai-sharc, AI-Sharc only.)* **Connect the repository** — Cloud Build → Triggers → region `us-east4` → *Connect repository* → GitHub (Cloud Build GitHub App) → sign in to GitHub as timsthomasson-cpu and allow access to `AI-Sharc` only.
+6. *(Done 26 Dec 2026; first build f3d2893e succeeded.)* **Create the trigger** — Cloud Build → Triggers → *Create trigger*: name `meta-job-deploy`, region `us-east4`, event *Push to a branch*, repository `AI-Sharc`, branch `^main$`, *Included files filter*: `harness/**`, `orchestrator/**`, `loader/**`, `deploy/gcp/**`; configuration *Cloud Build configuration file*, location `deploy/gcp/cloudbuild-meta-job.yaml`; service account = `ai-sharc-runner`. Save, then press **Run** on the trigger once (branch main). The first build takes about 5–10 minutes and creates the job.
 
 ## Test (before any schedule)
 
-7. Cloud Run → **Jobs** → `meta-shopping-query` → **Execute** → *Execute with overrides* → add environment variable `RUN_TASK` = `meta_access_check` → Execute. This only lists Meta's models and records where the call came from; it runs no shopping query. Claude then reads `staging.meta_access_checks`: the row should show `server_region` = `gcp:meta-shopping-query` and the models Meta lists.
-8. If the models are listed, Claude asks Tim before the first real run (Execute without overrides: tasks 1 to 6, about 10 minutes) and loads the answers as usual.
+7. *(Done 26 Dec 2026: 12 models listed from gcp:meta-shopping-query.)* Cloud Run → **Jobs** → `meta-shopping-query` → **Execute** → *Execute with overrides* → add environment variable `RUN_TASK` = `meta_access_check` → Execute. This only lists Meta's models and records where the call came from; it runs no shopping query. Claude then reads `staging.meta_access_checks`: the row should show `server_region` = `gcp:meta-shopping-query` and the models Meta lists.
+8. *(Tim approved the weekly schedule 26 Dec; first run Monday 28 Dec.)* If the models are listed, Claude asks Tim before the first real run (Execute without overrides: tasks 1 to 6, about 10 minutes) and loads the answers as usual.
 
 ## Weekly schedule (after the test passes, with Tim's yes)
 
-9. On the job's page (Cloud Run → Jobs → `meta-shopping-query`) open **Triggers** → *Add scheduler trigger*: name `meta-weekly`, region `us-east4`, frequency `40 20 * * 1`, time zone America/Chicago (Mondays 8:40 pm, with the other weekly API runs), service account = `ai-sharc-runner`. At the same time the Railway weekly run stops sending Meta (a change to that scheduled task, made only with Tim's yes).
+9. *(Done 26 Dec 2026; now kept in the build file.)* On the job's page (Cloud Run → Jobs → `meta-shopping-query`) open **Triggers** → *Add scheduler trigger*: name `meta-weekly`, region `us-east4`, frequency `40 20 * * 1`, time zone America/Chicago (Mondays 8:40 pm, with the other weekly API runs), service account = `ai-sharc-runner`. At the same time the Railway weekly run stops sending Meta (a change to that scheduled task, made only with Tim's yes).
 
 ## Cost
 
 One run is about 10 minutes of 1 vCPU and 1 GiB, a few cents; builds run only when the harness changes on main. The project's budget alert covers it.
+
+## Schedule and ZIPs are changed by pull request (Tim, 26 Dec 2026)
+
+The build file holds the Cloud Scheduler trigger (`_SCHEDULER`, `_SCHEDULE`, `_TIME_ZONE`) and the query list (`_QUERY_IDS`). A merged pull request that changes them rebuilds the job and updates the schedule; no console visit is needed. `ai-sharc-runner` has the *Cloud Scheduler Admin* role for this (granted 26 Dec). For the five-ZIP rotation from 29 Dec: `_SCHEDULE: "40 20 * * *"` (every night) and `_QUERY_IDS: rotation` (tonight's ZIP, as on Railway).
