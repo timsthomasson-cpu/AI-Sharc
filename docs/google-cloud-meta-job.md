@@ -2,7 +2,7 @@
 
 **Why.** Since 21 Dec 2026 the Meta Model API lists no models and refuses every model when it is called from Railway (both regions), while calls from Google Cloud addresses listed all 12 models (meta access log, 23 Dec). Tim chose to run the weekly Meta queries from Google Cloud if Meta has not fixed it by 1 Jan (24 Dec), and created the project on 26 Dec.
 
-**What runs.** The same harness image as Railway (`harness/Dockerfile`), as a Cloud Run **job** called `meta-shopping-query` in project ID `ai-sharc-pro` (display name ai-sharc-prod; not the separate "IA Sharc" project `ia-sharc-prod`), region `us-east4` (Virginia). It runs `RUN_TASK=meta_shopping_query` for `hvac-houston-77002-t1` to `t6` and writes to the test database exactly as the Railway run does (`staging.api_returns`, `staging.meta_access_checks`). Nothing else moves: audits, OpenAI runs and everything else stay on Railway.
+**What runs.** The same harness image as Railway (`harness/Dockerfile`), as a Cloud Run **job** called `meta-shopping-query` in project ID `ai-sharc-pro` (display name ai-sharc-prod; not the separate "IA Sharc" project `ia-sharc-prod`), region `us-east4` (Virginia). It runs `RUN_TASK=meta_shopping_query` for tasks 1 to 6 of that night's ZIP (`QUERY_IDS=rotation`) and writes to the test database exactly as the Railway run does (`staging.api_returns`, `staging.meta_access_checks`). Nothing else moves: audits, OpenAI runs and everything else stay on Railway.
 
 **Owner.** tim.thomasson@aisharc.com. Keys live only in Secret Manager; this repo holds no secret.
 
@@ -30,4 +30,4 @@ One run is about 10 minutes of 1 vCPU and 1 GiB, a few cents; builds run only wh
 
 ## Schedule and ZIPs are changed by pull request (Tim, 26 Dec 2026)
 
-The build file holds the Cloud Scheduler trigger (`_SCHEDULER`, `_SCHEDULE`, `_TIME_ZONE`) and the query list (`_QUERY_IDS`). A merged pull request that changes them rebuilds the job and updates the schedule; no console visit is needed. `ai-sharc-runner` has the *Cloud Scheduler Admin* role for this (granted 26 Dec). For the five-ZIP rotation from 29 Dec: `_SCHEDULE: "40 20 * * *"` (every night) and `_QUERY_IDS: rotation` (tonight's ZIP, as on Railway).
+The build file holds the Cloud Scheduler trigger (`_SCHEDULER`, `_SCHEDULE`, `_TIME_ZONE`) and the query list (`_QUERY_IDS`). A merged pull request that changes them rebuilds the job and updates the schedule; no console visit is needed. `ai-sharc-runner` has the *Cloud Scheduler Admin* role for this (granted 26 Dec). Since the five-ZIP rotation (first night 29 Dec 2026) the file holds `_SCHEDULE: "40 20 * * *"` (every night at 8:40 pm Central) and `_QUERY_IDS: rotation` (tasks 1 to 6 for that night's ZIP, as on Railway). The trigger is still named `meta-weekly`, so the build updates it instead of adding a second one.
