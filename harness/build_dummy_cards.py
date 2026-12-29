@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Render the dummy (sample-data) Preliminary and Final Report Cards.
 
+Rev 6, 2026-12-29 — Audit Specification v2.36 (wording approved by Tim
+2026-12-29, claude/docs-revision-draft-v2.36.md): an Item AI Sharc could not
+re-check today but read well in the last 45 days keeps that result, shown on
+the Final card with 'as of <date>' (the dummy firm: C5.1 hours, as of
+1 Dec 2026). The Preliminary card is unchanged apart from the revision.
+
 Rev 4, 2026-12-21 — written from Audit Specification v2.34 (plan approved by
 Tim 2026-12-21, claude/docs-revision-draft-v2.34.md): points allocation v5
 (31 Items, bands A 60+, B 45-59, C 30-44, D below 30), new Items C2.5-C2.8,
@@ -19,8 +25,8 @@ as Spec section 11 requires; every subtotal is computed from ITEMS below and
 checked by reconcile() before anything is written.
 
 Output (default):
-  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-21 - Rev 5.pdf
-  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-21 - Rev 5.pdf
+  governing/originals/AI_Sharc - Preliminary Report Card - Dummy Data - 2026-12-29 - Rev 6.pdf
+  governing/originals/AI_Sharc - Final Report Card - Dummy Data - 2026-12-29 - Rev 6.pdf
 
 Run with WeasyPrint 70.0 installed:
     python harness/build_dummy_cards.py [--html-only] [--out DIR]
@@ -38,10 +44,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 OUT_DEFAULT = os.path.join(REPO, "governing", "originals")
 
-CARD_REV = "Rev. 5 — 2026-12-21"
-FILE_DATE = "2026-12-21"
-FILE_REV = "Rev 5"
-SPEC_VERSION = "2.35"
+CARD_REV = "Rev. 6 — 2026-12-29"
+FILE_DATE = "2026-12-29"
+FILE_REV = "Rev 6"
+SPEC_VERSION = "2.36"
 HARD_RULES_VERSION = "2026-11-28"
 
 FIRM = "Example Heating & Air Conditioning"
@@ -213,6 +219,9 @@ ZERO_POINT = {"C6.1", "G1", "G6.2"}
 # Items the audit could not read for a reason on AI Sharc's side (Spec v2.25 read gaps): listed under
 # 'Not checked yet — we will re-check' with no fix (Spec s.8); from v2.35 they cost no points and the
 # total is scaled to 100 over the points checked. AI Sharc re-reads them (PC reader).
+# Items AI Sharc could not re-check today but read well in the last 45 days (Spec v2.36 s.4.3 rule 2c):
+# the earlier result is kept and scored as it was, shown on the Final card with 'as of <date>'.
+CARRIED_OVER = {"C5.1": "1 Dec 2026"}
 UNREAD_OUR_SIDE = {"C7.1": "Our read of your robots.txt file timed out (no answer to the audit server). "
                            "We will read it again from a second network; there is nothing for you to fix."}
 
@@ -483,7 +492,9 @@ HARD_RULES = (
     "shown as suggested.")
 
 REVISION_NOTE = (
-    "Revision note (dummy card): Rev. 5 — 2026-12-21 — Audit Specification v2.35: items "
+    "Revision note (dummy card): Rev. 6 — 2026-12-29 — Audit Specification v2.36: an item "
+    "we could not re-check today but read in the last 45 days keeps that earlier result, "
+    "shown with the date we read it (‘as of <date>’). Rev. 5 — 2026-12-21 — Audit Specification v2.35: items "
     "AI Sharc could not check on its own side are listed under ‘Not checked yet — we will "
     "re-check’ and cost no points; the total is scaled to 100 over the points checked (the "
     "dummy firm: 40 of the 99 points checked, 40 / 100). Rev. 4 — 2026-12-21 — Audit "
@@ -937,10 +948,12 @@ def final(sc):
                            '<td class="res suggested">Not checked yet</td></tr>'
                            % (esc(label), 0, pts))
                 continue
+            res = "✓ Pass" if ok else "✗ Fail"
+            if code in CARRIED_OVER:
+                res += ", as of " + CARRIED_OVER[code]
             out.append('<tr><td class="item">%s</td><td class="pts">%d of %d points</td>'
                        '<td class="res %s">%s</td></tr>'
-                       % (esc(label), pts if ok else 0, pts, "pass" if ok else "fail",
-                          "✓ Pass" if ok else "✗ Fail"))
+                       % (esc(label), pts if ok else 0, pts, "pass" if ok else "fail", esc(res)))
     out.append('</table>' + score_block(sc) + grading_key() + '</div>')
     # Section 4
     out.append('<div class="card"><h2 class="sec">SECTION 4: SUGGESTED FIXES TO AI SHOPPING '
@@ -950,10 +963,13 @@ def final(sc):
                'no failed items are marked ‘No fixes needed.’ Items we could not check '
                'for a reason on our side are listed under ‘Not checked yet — we will re-check’: '
                'these items could not be checked on our side; they are not a fault of yours, '
-               'they cost you no points, and they are checked again at your next re-check. The '
+               'they cost you no points, and they are checked again at your next re-check. An '
+               'item we could not re-check today but read in the last 45 days keeps that '
+               'earlier result, shown with the date we read it (‘as of <date>’), until it is '
+               'read again. The '
                'Ranking Suggestion C3.2 BBB carries no points. Item results '
                'for this example are dummy data, scored on points allocation v5 (Audit '
-               'Specification v2.35).</p></div>')
+               'Specification v2.36).</p></div>')
     for n, (name, _) in enumerate(CATEGORIES, 1):
         e, a = sc.cat[name]
         out.append('<div class="card"><h2 class="cat">Category %d — %s — %d of %d points</h2>'
@@ -967,6 +983,11 @@ def final(sc):
             out.append('<h3 class="issue">Not checked yet — we will re-check</h3>'
                        '<p class="muted">• ' + esc(label) + ': ' + esc(UNREAD_OUR_SIDE[code])
                        + ' Not counted in your score.</p>')
+        for code, cat, label, pts, ok in ITEMS:
+            if cat == name and code in CARRIED_OVER:
+                out.append('<p class="muted">• ' + esc(label) + ': as of ' + esc(CARRIED_OVER[code])
+                           + ' (not re-checked today). We will read it again at your next '
+                           're-check.</p>')
         for code, cat, label, pts, ok in failed:
             finding, why, fix = FIXES[code]
             head_label = label.split(" — ")[0] if code in ("C3.1", "G6.3") else label

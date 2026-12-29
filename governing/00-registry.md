@@ -13,8 +13,8 @@
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
 | AI Sharc Audit Specification | v2.36 (2026-12-22, amended 2026-12-23 and 2026-12-26) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.36.md |
-| Definition of Terms | Rev 8.9 (2026-12-21) | Governing (words only) | Internal | definition-of-terms-rev8.9.md (text copy of .xlsx) |
-| Licensed Home Trade Field Mapping (internal) | Rev 20 (2026-12-21) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev20.md (text copy of .xlsx) |
+| Definition of Terms | Rev 9.0 (2026-12-29) | Governing (words only) | Internal | definition-of-terms-rev9.0.md (text copy of .xlsx) |
+| Licensed Home Trade Field Mapping (internal) | Rev 21 (2026-12-29) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev21.md (text copy of .xlsx) |
 | Harness Overview | Rev 4 (2026-12-26) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev4.md |
 | Overview for Shopping Agents | Rev 11 (2026-11-28) | Governing | Agent-facing | overview-for-shopping-agents-rev11.md |
 | Shopping Query Prompt | v1, document revision 8 (2026-12-23) | Governing (shopping-query wording and session rules) | Agent-facing | shopping-query-prompt-v1.md |
@@ -23,8 +23,8 @@
 | Template 1 Crosswalk | Rev 1 (adopted 2026-10-30) | Governing (trade categories and licences) | Internal | template-1-crosswalk-rev1.md |
 | Buying Pattern Trade Groups | Rev 1 (2026-11-05) | Reference | Internal | buying-pattern-trade-groups-rev1.md (text copy of .xlsx) |
 | Shopping Agent Observation Design | Rev 19 (2026-11-28) | Working procedure, not governing | Internal only | observation-design-rev19.md |
-| Preliminary Report Card — dummy data | Rev 5 (2026-12-21) | Output example | Firm-facing format | PDF in the repo only |
-| Final Report Card — dummy data | Rev 5 (2026-12-21) | Output example | Firm-facing format | PDF in the repo only |
+| Preliminary Report Card — dummy data | Rev 6 (2026-12-29) | Output example | Firm-facing format | PDF in the repo only |
+| Final Report Card — dummy data | Rev 6 (2026-12-29) | Output example | Firm-facing format | PDF in the repo only |
 | Preliminary business plan | 2026-11-19 | Business reference | Internal | PDF in the repo only |
 | AI Sharc vs agentic storefront | 2026-11-19 | Business reference | Internal | PDF in the repo only |
 
@@ -70,6 +70,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-23 | Spec v2.36 amendment 2 (Tim, 2026-12-23): the shopping-query towns and their metro cities are place words when an agent's answer is matched to a firm; test-database migration spec_v2_36_place_words. Harness Overview Rev 3. The live table above now shows Spec v2.36 (released with PR #109 on 2026-12-22) and Shopping Query Prompt revision 7 (PR #112). | Tim |
 | 2026-12-23 | Shopping Query Prompt v1 document revision 8 (PR #117): combines revisions 6 and 7. The meta.ai scheduled jobs (revision 5) return as Part E and the logged-in ChatGPT tasks (revision 6) as Part F, set to the nightly area; the rotation stays Part D. Replaces Tim's decision of 2026-12-05 to leave revision 6 out. Part E: a meta.ai file's time is the job's scheduled time. Task texts unchanged; no Specification, database or scheduled-task change. | Tim |
 | 2026-12-26 | Spec v2.36 amendment 3 (Tim: "The four-trade launch is approved", 2026-12-26; released with PR #119, "merge 119"): Texas goes live with all four trades — HVAC, plumbing, electrical and roofing; roofing no longer follows about six weeks later (§2 Launch scope). No Item, point or band change; the stamp stays '2.36'. The Go-Live Plan follows. | Tim |
+| 2026-12-29 | v2.36 document set (Tim, 2026-12-29: "Approved" — claude/docs-revision-draft-v2.36.md): Definition of Terms Rev 9.0 (Final Report Card, Grade, Read gap, Reference register reading and Audit Data row count revised; new Carried-over reading, Audit timing and Shopping-query rotation), Licensed Home Trade Field Mapping Rev 21 (45-day carry-over, register rule 30 → 45 days, spec_version '2.36'), Preliminary and Final Report Cards Rev 6 (dummy data; a carried-over item shown 'as of <date>' on the Final card). Wording only: no Item, point, band or row change. | Tim |
 
 ## Open items
 
