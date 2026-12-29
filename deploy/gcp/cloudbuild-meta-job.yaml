@@ -1,5 +1,5 @@
 # Google Cloud Build: build the harness image and create or update the Cloud Run job that runs the
-# weekly Meta Model API shopping queries from Google Cloud (option 3, Tim 2026-12-24 / 2026-12-26).
+# nightly Meta Model API shopping queries from Google Cloud (option 3, Tim 2026-12-24 / 2026-12-26).
 # Project ID ai-sharc-pro (display name ai-sharc-prod), region us-east4. Runs from a Cloud Build trigger on the GitHub repo
 # (see docs/google-cloud-meta-job.md). Secrets live in Secret Manager, never in this file.
 substitutions:
@@ -8,10 +8,12 @@ substitutions:
   _JOB: meta-shopping-query
   _RUNNER: ai-sharc-runner
   # Cloud Scheduler trigger for the job (Tim 2026-12-26: schedule kept in this file, changed by pull request).
+  # The trigger keeps its first name, meta-weekly, so the build updates it instead of adding a second one.
   _SCHEDULER: meta-weekly
-  _SCHEDULE: "40 20 * * 1"
+  _SCHEDULE: "40 20 * * *"
   _TIME_ZONE: America/Chicago
-  _QUERY_IDS: hvac-houston-77002-t1,hvac-houston-77002-t2,hvac-houston-77002-t3,hvac-houston-77002-t4,hvac-houston-77002-t5,hvac-houston-77002-t6
+  # rotation = tasks 1 to 6 for that night's ZIP (loader/rotation.py).
+  _QUERY_IDS: rotation
 steps:
   - id: build
     name: gcr.io/cloud-builders/docker
