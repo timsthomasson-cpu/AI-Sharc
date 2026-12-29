@@ -8,7 +8,7 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of 2026-12-26)
+## Live revisions (as of 2026-12-29)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
