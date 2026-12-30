@@ -26,6 +26,8 @@ With RUN_TASK=outlier_followups, it asks the outlier questions (Prompt v1, Obser
 latest OpenAI API and Meta Model API runs and stores each reply as the run's next turn in staging.api_returns
 (orchestrator/outlier_followups.py; AGENTS and DRY_RUN=1 supported).
 
+With RUN_TASK=report_google and RUN_QUERY_ID, it reads the Google rating and review count of that query's firms
+with a confirmed Google listing into a hand-off table for a report build (Spec v2.36 amendment 4).
 With RUN_TASK=yelp_trial, it looks up a few Houston firms through the Yelp Places API and prints
 the outcomes (orchestrator/yelp_trial.py; RUN_TRIAL_LIMIT, default 3; nothing is written to the database).
 
@@ -255,6 +257,9 @@ if __name__ == "__main__":
     if task == "yelp_trial":
         import yelp_trial
         sys.exit(yelp_trial.main())
+    if task == "report_google":
+        import report_google
+        sys.exit(report_google.main())
     if task == "reader_trial":
         import reader_trial
         sys.exit(reader_trial.main())
