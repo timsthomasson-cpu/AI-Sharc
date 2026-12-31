@@ -48,3 +48,13 @@ def test_text_search_uses_pro_field_mask():
     ok, places, _ = RB.text_search("x", "k", fake)
     assert ok and places == []
     assert "rating" not in seen["mask"] and "userRatingCount" not in seen["mask"]
+
+
+def test_town_only_address_counts_when_town_in_area():
+    import firm_area as FA
+    pl = RB.Place(FA.Area({"75024"}), {"plano", "frisco"})
+    assert pl.has_address("Plano, TX, USA")
+    assert pl.has_address("123 Main St, Plano, TX 75024, USA")
+    assert not pl.has_address("Austin, TX, USA")
+    assert not pl.has_address("123 Main St, Austin, TX 78701, USA")
+    assert not pl.has_address(None)

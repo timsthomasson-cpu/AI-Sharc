@@ -90,7 +90,25 @@ def area_of(cur, counties):
     lookup uses): a firm licensed in Collin County may list a Dallas or Denton address."""
     cur.execute("select zip from public.tx_zips where county = any(%s)", ([c + " County" for c in counties],))
     zips = [r[0] for r in cur.fetchall()]
-    return FA.build(FA.load_table(cur), zips) or FA.Area(zips)
+    table = FA.load_table(cur)
+    area = FA.build(table, zips) or FA.Area(zips)
+    return Place(area, {table[z][2].strip().lower() for z in table if area.has(z) and table[z][2]})
+
+
+class Place:
+    """The area, plus its town names: a service-area business hides its street address on Google, so its
+    formattedAddress is only "Plano, TX, USA", with no ZIP. Such an address is in the area when its town is."""
+
+    def __init__(self, area, towns):
+        self.area, self.towns = area, towns
+
+    def has_address(self, address):
+        if self.area.has_address(address):
+            return True
+        if address and not FA.ZIP.findall(address):
+            parts = [x.strip().lower() for x in address.split(",")]
+            return len(parts) >= 2 and parts[0] in self.towns and parts[1] in ("tx", "texas")
+        return False
 
 
 def free_id(cur, base):
