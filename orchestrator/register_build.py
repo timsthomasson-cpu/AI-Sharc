@@ -59,6 +59,13 @@ def search_names(name):
     return out
 
 
+def why_not(names, places, area):
+    """For the log: how many results matched on name and how many were in the area (counts only, no Google content)."""
+    named = sum(1 for p in places if any(FL.name_matches(n, GP._place_name(p)) for n in names))
+    inside = sum(1 for p in places if area.has_address(p.get("formattedAddress")))
+    return "%d results, %d name match, %d in area" % (len(places), named, inside)
+
+
 def classify(names, places, area):
     hits = [p for p in places
             if any(FL.name_matches(n, GP._place_name(p)) for n in names) and area.has_address(p.get("formattedAddress"))]
@@ -79,8 +86,11 @@ def text_search(query, key, request=None):
 
 
 def area_of(cur, counties):
+    """The counties' ZIPs plus every ZIP within firm_area.RADIUS_MILES of them (the same 50-mile area the firm
+    lookup uses): a firm licensed in Collin County may list a Dallas or Denton address."""
     cur.execute("select zip from public.tx_zips where county = any(%s)", ([c + " County" for c in counties],))
-    return FA.Area({r[0] for r in cur.fetchall()})
+    zips = [r[0] for r in cur.fetchall()]
+    return FA.build(FA.load_table(cur), zips) or FA.Area(zips)
 
 
 def free_id(cur, base):
@@ -170,6 +180,7 @@ def main():
                     continue
             if outcome != "held":
                 out[outcome] += 1
+                print("%s: %s (%s)" % (outcome, name, why_not(names, places, area)))
             fid = free_id(cur, slug(tidy(name)))
             if not dry:
                 cur.execute("""insert into firms (firm_id, name, trade, query, county, licence_number, licence_type, licence_expiration_date,
