@@ -262,6 +262,9 @@ if __name__ == "__main__":
     if task == "register_build":
         import register_build
         sys.exit(register_build.main())
+    if task == "register_cleanup":
+        import register_build
+        sys.exit(register_build.cleanup())
     if task == "report_google":
         import report_google
         sys.exit(report_google.main())
