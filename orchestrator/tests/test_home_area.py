@@ -46,3 +46,13 @@ def test_brands_not_gradable():
     assert HA.BRANDS.search("The Home Depot")
     assert HA.BRANDS.search("One Hour Heating & Air Conditioning of Waco")
     assert not HA.BRANDS.search("Comfort Reigns Group")
+
+
+def test_zip_plus_four_and_po_box_zip():
+    cur = Cur({("zip", "77449"): "Katy", ("town", "katy"): "77449", ("zip", "78613"): "Cedar Park",
+               ("town", "cedar park"): "78613"})
+    assert HA.home_area(cur, ("f6", "A", "77449-8648", None, None))[0] == "hvac-katy-77449-t2"
+    # 78630 is a PO-box ZIP (not in tx_zips): the address town is used instead
+    r = HA.home_area(cur, ("f7", "A", "78630", "PO Box 1, Cedar Park, TX 78630", None))
+    assert r[0] == "hvac-cedarpark-78613-t2" and r[2] == "address town"
+    assert HA.home_area(cur, ("f8", "A", "78630", None, None))[2] == "ZIP 78630 not in tx_zips"

@@ -62,30 +62,62 @@ def query_id_for(zip_code, town):
     return "hvac-%s-%s-t2" % (t, zip_code) if t and zip_code else None
 
 
+def _zip5(z):
+    m = re.match(r"\s*(\d{5})", z or "")
+    return m.group(1) if m else None
+
+
+def _city(cur, z):
+    if not z:
+        return None
+    cur.execute("select city from public.tx_zips where zip = %s", (z,))
+    row = cur.fetchone()
+    return row[0] if row and row[0] else None
+
+
 def home_area(cur, firm, key=None, request=None):
-    """(query_id, zip, source) or (None, None, reason)."""
+    """(query_id, zip, source) or (None, None, reason).
+
+    Tries, in order: the firm record ZIP, the address ZIP, the address town (its lowest ZIP), the Google
+    listing address. A ZIP+4 is cut to five digits. A ZIP that is not in tx_zips (a PO-box or single-business
+    ZIP such as 78630 or 77492) is passed over for the next source."""
     fid, name, firm_zip, address, pid = firm
-    z, src = firm_zip, "firm record ZIP"
-    if not z:
-        z, src = zip_from_address(address), "address ZIP"
-    if not z:
-        town = town_from_address(address)
-        if town:
-            cur.execute("select min(zip) from public.tx_zips where lower(city) = lower(%s)", (town,))
-            z, src = cur.fetchone()[0], "address town"
-    if not z and pid and key:
+    tried = []
+    for z, src in ((_zip5(firm_zip), "firm record ZIP"), (_zip5(zip_from_address(address)), "address ZIP")):
+        if z:
+            city = _city(cur, z)
+            if city:
+                return query_id_for(z, city), z, src
+            tried.append(z)
+    town = town_from_address(address)
+    if town:
+        cur.execute("select min(zip) from public.tx_zips where lower(city) = lower(%s)", (town,))
+        z = cur.fetchone()[0]
+        city = _city(cur, z)
+        if city:
+            return query_id_for(z, city), z, "address town"
+    if pid and key:
         from aisharc_harness.evidence import google_places as GP
         req = request or GP._request
         status, data, _ = req("GET", GP.PLACES_BASE + urllib.parse.quote(pid, safe=""), GP._headers(key, "formattedAddress"))
         if status == 200 and isinstance(data, dict):
-            z, src = zip_from_address(data.get("formattedAddress")), "Google listing address"
-    if not z:
-        return None, None, "no home area"
-    cur.execute("select city from public.tx_zips where zip = %s", (z,))
-    row = cur.fetchone()
-    if not row or not row[0]:
-        return None, None, "ZIP %s not in tx_zips" % z
-    return query_id_for(z, row[0]), z, src
+            fa = data.get("formattedAddress")
+            z = _zip5(zip_from_address(fa))
+            city = _city(cur, z)
+            if city:
+                return query_id_for(z, city), z, "Google listing address"
+            t = town_from_address(fa)
+            if t:
+                cur.execute("select min(zip) from public.tx_zips where lower(city) = lower(%s)", (t,))
+                z = cur.fetchone()[0]
+                city = _city(cur, z)
+                if city:
+                    return query_id_for(z, city), z, "Google listing town"
+            if z:
+                tried.append(z)
+    if tried:
+        return None, None, "ZIP %s not in tx_zips" % ", ".join(tried)
+    return None, None, "no home area"
 
 
 def batches(groups, size):
