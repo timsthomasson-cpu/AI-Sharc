@@ -8,7 +8,7 @@
 
 **Formats.** Markdown documents here are the masters. Spreadsheets are stored here as text copies for reading and search; the .xlsx file is the controlling original. Word and PDF versions are produced from the masters when needed. Original files (.xlsx, .docx, .pdf) are kept in the AI-Sharc GitHub repository (timsthomasson-cpu/ai-sharc) under governing/originals/, alongside these Markdown masters under governing/. Copies of the live files are kept in the Google Drive folder AI Sharc → Governing documents — live (superseded files in its Old Governing Documentation subfolder; the agent-facing documents also in its Shopping Agent Documents subfolder). Supabase Storage will hold copies once the database is built.
 
-## Live revisions (as of 2026-12-29)
+## Live revisions (as of 2027-01-01)
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
@@ -71,6 +71,7 @@ Superseded and not live: How the AI Sharc audit is performed (Rev 4, 2026-11-11)
 | 2026-12-23 | Shopping Query Prompt v1 document revision 8 (PR #117): combines revisions 6 and 7. The meta.ai scheduled jobs (revision 5) return as Part E and the logged-in ChatGPT tasks (revision 6) as Part F, set to the nightly area; the rotation stays Part D. Replaces Tim's decision of 2026-12-05 to leave revision 6 out. Part E: a meta.ai file's time is the job's scheduled time. Task texts unchanged; no Specification, database or scheduled-task change. | Tim |
 | 2026-12-26 | Spec v2.36 amendment 3 (Tim: "The four-trade launch is approved", 2026-12-26; released with PR #119, "merge 119"): Texas goes live with all four trades — HVAC, plumbing, electrical and roofing; roofing no longer follows about six weeks later (§2 Launch scope). No Item, point or band change; the stamp stays '2.36'. The Go-Live Plan follows. | Tim |
 | 2026-12-29 | v2.36 document set (Tim, 2026-12-29: "Approved" — claude/docs-revision-draft-v2.36.md): Definition of Terms Rev 9.0 (Final Report Card, Grade, Read gap, Reference register reading and Audit Data row count revised; new Carried-over reading, Audit timing and Shopping-query rotation), Licensed Home Trade Field Mapping Rev 21 (45-day carry-over, register rule 30 → 45 days, spec_version '2.36'), Preliminary and Final Report Cards Rev 6 (dummy data; a carried-over item shown 'as of <date>' on the Final card). Wording only: no Item, point, band or row change. | Tim |
+| 2027-01-01 | Spec v2.37 (Tim: draft claude/spec-v2.37-draft-home-area-grades.md approved 2027-01-01 with answers "1. yes 2. yes 3. yes"; released with PR #133): every gradable Texas firm graded in its own home area (town and ZIP, task 2 wording), target date 10 Jan 2027; a re-audit that cannot read the firm marks it Not readable instead of keeping the old grade (AI Sharc side; firm-side unreadable sites keep the §5 No readable website rule). Also recorded here: Spec v2.36 amendments 4 (Google rating and review count never stored, except in staging for under 24 hours) and 5/5a (firm list built from the state licence register with Google Text Search; register-only firms) released with PRs #124–#132. No Item, point or band change; the stamp stays '2.36'. Test-database migration spec_v2_37_not_readable. | Tim |
 
 ## Open items
 
