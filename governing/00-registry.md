@@ -12,7 +12,7 @@
 
 | Document | Live revision | Role | Audience | File in this Project |
 |---|---|---|---|---|
-| AI Sharc Audit Specification | v2.36 (2026-12-22, amended 2026-12-23 and 2026-12-26) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.36.md |
+| AI Sharc Audit Specification | v2.37 (2027-01-01) | Canonical governing document; wins every conflict | Internal only | audit-specification-v2.37.md |
 | Definition of Terms | Rev 9.0 (2026-12-29) | Governing (words only) | Internal | definition-of-terms-rev9.0.md (text copy of .xlsx) |
 | Licensed Home Trade Field Mapping (internal) | Rev 21 (2026-12-29) | Governing; holds the Database fields sheet and the audit rubric | Internal | licensed-home-trade-field-mapping-rev21.md (text copy of .xlsx) |
 | Harness Overview | Rev 4 (2026-12-26) | Reference: describes how the harness works; the Specification and the Shopping Query Prompt win | Internal only | harness-overview-rev4.md |
