@@ -95,6 +95,7 @@ Check, in preference order for verification: the firm's website and town service
   - A listing is accepted only when its Google types include hvac_contractor, plumber, electrician, general_contractor or roofing_contractor, or its name has an HVAC word, and never when its name or Google type shows another kind of business (cargo, airport or aviation, brakes, tool rental; types such as airport, car repair or insurance agency without a trade type; added 1 Jan 2027 after Alaska Air Cargo and Wilson Air Center passed on the word 'air').
   - A licence in an individual's name ("LAST, FIRST") is accepted only for a listing whose name holds both names.
 - **Same firm at another street address (step 4).** A firm can score below 70% only because its street address differs. If its name scores 0.95 or more (or the name is the website address) and it has the same website or phone, the licence is added to that firm.
+- **Licences with no county or out of state (Tim, 1 Jan 2027: "search them with the name 'Texas'").** Searched as '<licence name or trading name>, TX'; a listing anywhere in Texas is in the area, and matching uses the listing's own town (REGISTER_COUNTIES=NO_COUNTY).
 - **Licence log.** Every licence the build reads, and where it went, is kept in public.register_licences, so a licence is not looked up twice.
 - **Plano clean-up.**
   - The 31 register-only duplicates of existing firms were deleted, and their licences recorded on those firms.
