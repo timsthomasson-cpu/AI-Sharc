@@ -96,3 +96,10 @@ def test_not_hvac_listings_with_air_in_the_name():
     assert not RB.trade_ok({"displayName": {"text": "Wilson Air Center"}, "types": ["airport"]})
     assert not RB.trade_ok({"displayName": {"text": "Guzman Air Brake System"}, "types": ["car_repair"]})
     assert RB.trade_ok({"displayName": {"text": "Blue Air Heating"}, "types": ["hvac_contractor", "car_repair"]})
+
+
+def test_no_county_mode_helpers():
+    assert RB.city_of("123 Main St, Austin, TX 78701, USA") == "Austin"
+    assert RB.city_of("Lubbock, TX, USA") == "Lubbock"
+    assert RB.AnyTexas().has_address("123 Main St, Austin, TX 78701, USA")
+    assert not RB.AnyTexas().has_address("1 Elm St, Tulsa, OK 74101, USA")

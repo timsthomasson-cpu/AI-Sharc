@@ -169,6 +169,24 @@ def text_search(query, key, request=None):
     return True, list(data.get("places") or []), ""
 
 
+def city_of(address):
+    """'123 Main St, Austin, TX 78701, USA' -> 'Austin'."""
+    parts = [x.strip() for x in (address or "").split(",")]
+    for i, x in enumerate(parts):
+        if re.match(r"^(TX|Texas)\b", x) and i > 0:
+            return parts[i - 1]
+    return None
+
+
+class AnyTexas:
+    """REGISTER_COUNTIES=NO_COUNTY (Tim, 1 Jan 2027: "search them with the name 'Texas'"): licences with no county or
+    'Out Of State' are searched as "<name>, TX", and a listing anywhere in Texas is in the area."""
+
+    def has_address(self, address):
+        a = address or ""
+        return bool(re.search(r",\s*(TX|Texas)\b", a)) or bool(re.search(r"\b(7[5-9]\d{3}|88[5-9]\d{2})\b", a) and "USA" in a)
+
+
 def area_of(cur, counties):
     """The counties' ZIPs plus every ZIP within firm_area.RADIUS_MILES of them (the same 50-mile area the firm
     lookup uses): a firm licensed in Collin County may list a Dallas or Denton address."""
@@ -213,6 +231,7 @@ def main():
         print("register_build: needs the Google key and REGISTER_COUNTIES")
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
+    no_county = counties == ["NO_COUNTY"]
     cap = int(os.environ.get("REGISTER_MAX_CALLS") or "3000")
     limit = int(os.environ.get("RUN_LIMIT") or 0)
     out = {"accepted new": 0, "licence added to a firm": 0, "held (below 70%)": 0, "several matches": 0,
@@ -220,12 +239,13 @@ def main():
     with connect() as con, con.cursor() as cur:
         cur.execute("""select t.name, t.county, t.licence_number, t.licence_expiration_date
                          from reference.tdlr_ac_contractors t
-                        where t.county = any(%s) and t.licence_expiration_date >= current_date
+                        where (t.county = any(%s) or (%s and (t.county is null or t.county = 'Out Of State')))
+                          and t.licence_expiration_date >= current_date
                           and not exists (select 1 from firms f where f.licence_number =
                                           ltrim(regexp_replace(t.licence_number, '\\D', '', 'g'), '0'))
                           and not exists (select 1 from public.register_licences r where r.licence_type = %s
                                           and r.licence_number = ltrim(regexp_replace(t.licence_number, '\\D', '', 'g'), '0'))
-                        order by t.county, t.name""", (counties, LICENCE_TYPE))
+                        order by t.county, t.name""", (counties, no_county, LICENCE_TYPE))
         lic = cur.fetchall()
         if limit:
             lic = lic[:limit]
@@ -233,12 +253,13 @@ def main():
         if len(lic) > cap:
             print("register_build: %d calls would exceed the limit of %d; stopped before any call (ask Tim)" % (len(lic), cap))
             return 2
-        area = area_of(cur, counties)
+        area = AnyTexas() if no_county else area_of(cur, counties)
         fails = 0
         for name, county, number, expiry in lic:
             number = (re.sub(r"\D", "", number or "").lstrip("0")) or None
             names = search_names(name)
-            ok, places, reason = text_search("%s, %s County, TX" % (names[-1], county), key)
+            where = "TX" if no_county or not county or county == "Out Of State" else "%s County, TX" % county
+            ok, places, reason = text_search("%s, %s" % (names[-1], where), key)
             if not ok:
                 out["search failed"] += 1
                 fails += 1
@@ -263,7 +284,7 @@ def main():
                 site = extra.get("websiteUri")
                 phone = extra.get("nationalPhoneNumber") or extra.get("internationalPhoneNumber")
                 probe = {"firm_id": "register-" + (number or slug(name)), "name": GP._place_name(place) or name,
-                         "town": county}
+                         "town": county if county and county != "Out Of State" else city_of(place.get("formattedAddress"))}
                 row, clash, scores = FL.holder(cur, probe, pid, site, phone, place.get("formattedAddress"))
                 if clash and scores and same_firm(scores[0][2]):
                     row, clash = (scores[0][1],), None
