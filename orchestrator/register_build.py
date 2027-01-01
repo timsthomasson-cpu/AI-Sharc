@@ -82,9 +82,20 @@ def why_not(names, places, area):
     return "%d results, %d name match, %d in area" % (len(places), named, inside)
 
 
+NOT_HVAC_TYPES = {"airport", "airline", "moving_company", "storage", "car_rental", "truck_dealer", "car_repair",
+                  "insurance_agency", "financial_planner", "accounting", "hotel", "university", "school", "hospital"}
+NOT_HVAC_WORD = re.compile(r"\b(cargo|airport|airways|airlines?|aviation|brakes?|tool rental|quickbooks)\b", re.I)
+
+
 def trade_ok(place):
+    """A trade contractor type, or an HVAC word in the name; never a listing whose type or name says it is another
+    kind of business (1 Jan 2027: Alaska Air Cargo, Wilson Air Center, an air-brake shop and a tool rental passed
+    on the word 'air')."""
     types = set(place.get("types") or []) | {place.get("primaryType") or ""}
-    return bool(types & TRADE_TYPES) or bool(HVAC_WORD.search(GP._place_name(place) or ""))
+    name = GP._place_name(place) or ""
+    if NOT_HVAC_WORD.search(name) or (types & NOT_HVAC_TYPES and not types & TRADE_TYPES):
+        return False
+    return bool(types & TRADE_TYPES) or bool(HVAC_WORD.search(name))
 
 
 def person_ok(licence_name, place):
@@ -202,8 +213,8 @@ def main():
         print("register_build: needs the Google key and REGISTER_COUNTIES")
         return 1
     dry = os.environ.get("DRY_RUN") == "1"
-    cap = int(os.environ.get("REGISTER_MAX_CALLS", "3000"))
-    limit = int(os.environ.get("RUN_LIMIT", "0") or 0)
+    cap = int(os.environ.get("REGISTER_MAX_CALLS") or "3000")
+    limit = int(os.environ.get("RUN_LIMIT") or 0)
     out = {"accepted new": 0, "licence added to a firm": 0, "held (below 70%)": 0, "several matches": 0,
            "no match": 0, "search failed": 0, "details calls": 0}
     with connect() as con, con.cursor() as cur:

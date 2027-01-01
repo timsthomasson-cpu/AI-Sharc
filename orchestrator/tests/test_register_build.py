@@ -89,3 +89,10 @@ def test_text_search_mask_stays_in_the_pro_tier():
     for f in ("nationalPhoneNumber", "internationalPhoneNumber", "websiteUri", "rating", "userRatingCount"):
         assert f not in RB.PRO_FIELDS
     assert "places.types" in RB.PRO_FIELDS
+
+
+def test_not_hvac_listings_with_air_in_the_name():
+    assert not RB.trade_ok({"displayName": {"text": "Alaska Air Cargo"}, "types": ["point_of_interest"]})
+    assert not RB.trade_ok({"displayName": {"text": "Wilson Air Center"}, "types": ["airport"]})
+    assert not RB.trade_ok({"displayName": {"text": "Guzman Air Brake System"}, "types": ["car_repair"]})
+    assert RB.trade_ok({"displayName": {"text": "Blue Air Heating"}, "types": ["hvac_contractor", "car_repair"]})
