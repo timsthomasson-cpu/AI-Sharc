@@ -136,3 +136,11 @@ details .a{padding:0 18px 16px;color:#43566b;}
 .stat .l{display:block;color:#cfe0ee;font-size:.9rem;line-height:1.5;margin-top:10px}
 .stat .s{display:block;color:#6d869d;font-size:.76rem;margin-top:10px}
 @media (max-width:840px){.stats{grid-template-columns:1fr 1fr;gap:24px}.stat .n{font-size:2.1rem}}
+
+/* --- digest article: tighter section spacing + sources list --- */
+.dsec{padding:14px 0}
+.dsec h2{margin:0 0 6px;font-size:1.4rem}
+.dsec p{line-height:1.55}
+.srclist{list-style:none;margin:6px 0 0;padding:0}
+.srclist li{margin:0 0 6px;font-size:.92rem}
+.srclist a{color:var(--steel);text-decoration:underline}
