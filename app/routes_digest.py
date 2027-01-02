@@ -43,9 +43,17 @@ to The Digest only after you click it. The link works once and expires in
 
 def _subscribe_form_page(message):
     import html as _h
-    return f'''<section class="hero"><div class="wrap"><h1>One thing to fix</h1></div></section>
+    if message:
+        hero = '<section class="hero"><div class="wrap"><h1>One thing to fix</h1></div></section>'
+        h2 = 'Subscribe to The Digest'
+    else:
+        hero = ('<section class="hero"><div class="wrap"><h1>Subscribe to The Digest</h1>'
+                '<p class="lead">One article a week on how AI shopping agents find, read and '
+                'trust home-trade businesses &mdash; every claim sourced.</p></div></section>')
+        h2 = 'Your email'
+    return f'''{hero}
 <section><div class="wrap"><div class="card form" style="max-width:560px">
-<h2 style="font-size:1.3rem">Subscribe to The Digest</h2>
+<h2 style="font-size:1.3rem">{h2}</h2>
 <p class="note" style="color:#b3362c;font-weight:600">{message}</p>
 <form action="/digest/subscribe" method="post">
   <label for="email">Your email</label>
