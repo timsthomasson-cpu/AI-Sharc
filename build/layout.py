@@ -91,6 +91,7 @@ def footer():
 
 def page(slug, title, desc, body, og_type="website", canon=None):
     canon = canon or (f"{BASE}/{slug}" if slug != "index.html" else BASE + "/")
+    tpath = "/" if slug == "index.html" else "/" + slug.lstrip("/")
     return f'''<!doctype html>
 <html lang="en">
 <head>
@@ -123,5 +124,9 @@ def page(slug, title, desc, body, og_type="website", canon=None):
 {body}
 </main>
 {footer()}
+<!--track-->
+<img src="https://app.aisharc.com/t.gif?p={tpath}" width="1" height="1" alt="" style="position:absolute;width:1px;height:1px;opacity:0" loading="lazy">
+<script defer src="https://app.aisharc.com/t.js"></script>
+<!--/track-->
 </body>
 </html>'''

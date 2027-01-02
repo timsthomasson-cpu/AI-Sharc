@@ -71,10 +71,13 @@ for s, t in titles.items():
 for s, d in descs.items():
     if not d or len(d) > 165: issues.append(f"{s}: desc len {len(d)}")
 
-# no <script> tags anywhere
+# no <script> tags except the single first-party page-analytics include (the site
+# works fully with JavaScript off; forms, nav and cards need none)
+TRACK_SCRIPT = '<script defer src="https://app.aisharc.com/t.js"></script>'
 for slug in PAGES:
     html = open("/root/projects/AI-Sharc/site/" + slug).read()
-    if "<script" in html.lower(): issues.append(f"{slug}: contains <script>")
+    stripped = html.replace(TRACK_SCRIPT, "")
+    if "<script" in stripped.lower(): issues.append(f"{slug}: contains <script>")
     for bad in ["gate", "threshold", "weight", "critical gate", "40 audit", "20 items", "7 categories", "6 critical"]:
         body = re.sub(r"<[^>]+>", " ", html).lower()
         if bad in body: issues.append(f"{slug}: possible scoring-detail leak: '{bad}'")

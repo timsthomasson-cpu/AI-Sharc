@@ -207,6 +207,9 @@ def test_get_audited_page_has_form_and_honeypot(client):
 
 
 def test_no_javascript_anywhere(client):
+    # No JS dependence: the only script allowed is the first-party page-analytics
+    # include (one deferred tag, no inline code); everything works without it.
+    TRACK = '<script defer src="https://app.aisharc.com/t.js"></script>'
     for slug in ["", "get-audited", "how-it-works", "pricing"]:
-        html = client.get("/" + slug).text
+        html = client.get("/" + slug).text.replace(TRACK, "")
         assert "<script" not in html.lower()

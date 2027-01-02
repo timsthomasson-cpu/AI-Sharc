@@ -267,6 +267,11 @@ def final_pdf(card_id: str, request: Request, db: Session = Depends(get_db)):
             '<section class="hero"><div class="wrap"><h1>Download problem</h1>'
             "<p class=\"lead\">The PDF couldn't be generated right now. Try again in a "
             "few minutes, or contact us.</p></div></section>", status_code=503)
+    try:
+        security.emit(db, "final_pdf_downloaded", request_id=req_row.id, card_id=card_id)
+        db.commit()
+    except Exception:
+        pass
     return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": f'attachment; filename="aisharc-final-{card_id}.pdf"'})
 

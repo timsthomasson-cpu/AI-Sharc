@@ -17,6 +17,7 @@ from app.config import settings
 from app.db import SessionLocal, get_db, init_db
 from app.models import AuditRequest, PreliminaryCard, VerifyToken, new_token, utcnow
 from app.routes_digest import router as digest_router
+from app import tracking
 from app.routes_final import router as stage3_router
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
@@ -42,6 +43,17 @@ app = FastAPI(title="AI Sharc", docs_url=None, redoc_url=None, openapi_url=None,
 init_db()
 app.include_router(stage3_router)
 app.include_router(digest_router)
+app.include_router(tracking.router)
+
+@app.middleware("http")
+async def _track_page_views(request: Request, call_next):
+    response = await call_next(request)
+    try:
+        tracking.track_request(request, response)
+    except Exception:
+        pass  # analytics must never break a page
+    return response
+
 
 SITE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
 app.mount("/assets", StaticFiles(directory=os.path.join(SITE_DIR, "assets")), name="assets")
@@ -128,7 +140,8 @@ def submit_audited(request: Request, url: str = Form(""), email: str = Form(""),
                              "try again.")), status_code=429)
 
     req_row = AuditRequest(url=url.strip(), normalized_domain=domain, email=email,
-                           remote_ip=ip)
+                           remote_ip=ip,
+                           visitor_id=request.cookies.get(tracking.VISITOR_COOKIE, ""))
     db.add(req_row)
     db.flush()
 

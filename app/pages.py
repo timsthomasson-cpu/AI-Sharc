@@ -9,7 +9,11 @@ def shell(slug, title, desc, body, canon=None):
     # App-rendered pages live at paths like /digest/subscribe — a <base> makes the
     # relative asset/nav links in the shared layout resolve from the site root.
     html = _page(slug, title, desc, body, canon=canon)
-    return html.replace("<head>", '<head>\n<base href="/">', 1)
+    html = html.replace("<head>", '<head>\n<base href="/">', 1)
+    # app-rendered pages are logged server-side by the middleware — drop the static pixel
+    import re as _re
+    html = _re.sub(r"<!--track-->.*?<!--/track-->", "", html, flags=_re.S)
+    return html
 
 
 def render_final_card(final, request_row, scan_note=""):

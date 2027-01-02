@@ -32,6 +32,7 @@ class AuditRequest(Base):
     verified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     card_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     remote_ip: Mapped[str] = mapped_column(String(64), default="")
+    visitor_id: Mapped[str] = mapped_column(String(64), default="", index=True)
 
     tokens: Mapped[list["VerifyToken"]] = relationship(back_populates="request")
 
@@ -262,3 +263,25 @@ class DigestSend(Base):
     sent_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     subscriber: Mapped["DigestSubscriber"] = relationship(back_populates="sends")
+
+
+class PageView(Base):
+    """First-party page analytics: one row per page view (or leave ping) for a
+    visitor/session. Written server-side for app pages and via /t.gif for the
+    static marketing pages. No third-party analytics, no cross-site cookies."""
+    __tablename__ = "page_views"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    visitor_id: Mapped[str] = mapped_column(String(64), index=True)
+    session_id: Mapped[str] = mapped_column(String(64), index=True)
+    path: Mapped[str] = mapped_column(String(512))
+    host: Mapped[str] = mapped_column(String(32), default="app")   # app | site
+    event: Mapped[str] = mapped_column(String(16), default="view")  # view | leave
+    referrer: Mapped[str] = mapped_column(String(1024), default="")
+    utm_source: Mapped[str] = mapped_column(String(128), default="")
+    utm_medium: Mapped[str] = mapped_column(String(128), default="")
+    utm_campaign: Mapped[str] = mapped_column(String(128), default="")
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
+    ip: Mapped[str] = mapped_column(String(64), default="")
+    duration_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
