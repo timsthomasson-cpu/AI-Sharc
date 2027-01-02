@@ -268,6 +268,9 @@ if __name__ == "__main__":
     if task == "not_readable_retry":
         import home_area
         sys.exit(home_area.retry_main())
+    if task == "google_recheck":
+        import home_area
+        sys.exit(home_area.google_recheck_main())
     if task == "register_cleanup":
         import register_build
         sys.exit(register_build.cleanup())

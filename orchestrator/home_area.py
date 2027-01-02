@@ -194,5 +194,29 @@ def retry_main():
     return 0
 
 
+def google_recheck_main():
+    """RUN_TASK=google_recheck: re-audit firms whose current official audit could not read Google
+    (G6.1 note 'Places API returned HTTP ...'), each in the query of that audit. REAUDIT_SINCE (ISO time,
+    default 48 hours ago) limits it to audits loaded after that time. Same batching as the home-area run."""
+    from db import connect
+    dry = os.environ.get("DRY_RUN") == "1"
+    since = os.environ.get("REAUDIT_SINCE") or None
+    with connect() as con, con.cursor() as cur:
+        cur.execute("""select o.query_id, array_agg(distinct o.firm_id order by o.firm_id)
+                         from public.official_audits o
+                         join public.audit_rows r on r.audit_id = o.audit_id
+                        where o.current_official
+                          and o.checked_at >= coalesce(%s::timestamptz, now() - interval '48 hours')
+                          and r.item like 'G6.1%%'
+                          and r.evidence_note ~ 'Places API returned HTTP'
+                          and o.firm_id not like 'chill-zone%%'
+                        group by o.query_id order by o.query_id""", (since,))
+        groups = {q: list(ids) for q, ids in cur.fetchall()}
+    print("google_recheck: %d firms in %d queries" % (sum(len(v) for v in groups.values()), len(groups)))
+    done, failed = audit_groups(groups, int(os.environ.get("HOME_BATCH") or 60), dry)
+    print("google_recheck done: audited %d, failed %d" % (done, failed))
+    return 0
+
+
 if __name__ == "__main__":
     sys.exit(main())
