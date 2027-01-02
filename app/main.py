@@ -6,8 +6,9 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Form, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,7 @@ app.include_router(stage3_router)
 app.include_router(digest_router)
 
 SITE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site")
+app.mount("/assets", StaticFiles(directory=os.path.join(SITE_DIR, "assets")), name="assets")
 STATIC_PAGES = ["index.html", "how-it-works.html", "pricing.html", "faq.html",
                 "sample-cards.html", "privacy.html", "terms.html", "contact.html",
                 "hvac-contractor.html", "plumber.html", "electrician.html",
@@ -275,6 +277,26 @@ we don't publish the scoring behind it.</p>
                        body,
                        canon=f"{settings.base_url}/card/{card_id}")
     return HTMLResponse(html)
+
+
+# ------------------------------------------------------------- digest static pages
+@app.get("/digest/subscribe", response_class=HTMLResponse)
+def digest_subscribe_form():
+    # A GET shows the form (the POST endpoint handles the submit).
+    from app.routes_digest import _subscribe_form_page
+    body = _subscribe_form_page("")
+    return HTMLResponse(pages.shell("digest/index.html", "Subscribe to The Digest — AI Sharc",
+                                    "One article a week on AI shopping agents, sourced.", body))
+
+
+@app.get("/digest/{name}", response_class=HTMLResponse)
+def digest_static(name: str):
+    if not name.endswith(".html") or ".." in name or "/" in name:
+        raise HTTPException(status_code=404)
+    fpath = os.path.join(SITE_DIR, "digest", name)
+    if not os.path.isfile(fpath):
+        raise HTTPException(status_code=404)
+    return FileResponse(fpath)
 
 
 # ------------------------------------------------------------- static marketing shell

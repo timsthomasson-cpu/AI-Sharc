@@ -6,7 +6,10 @@ import json
 
 
 def shell(slug, title, desc, body, canon=None):
-    return _page(slug, title, desc, body, canon=canon)
+    # App-rendered pages live at paths like /digest/subscribe — a <base> makes the
+    # relative asset/nav links in the shared layout resolve from the site root.
+    html = _page(slug, title, desc, body, canon=canon)
+    return html.replace("<head>", '<head>\n<base href="/">', 1)
 
 
 def render_final_card(final, request_row, scan_note=""):

@@ -316,7 +316,8 @@ def test_site_digest_pages_carry_subscribe_form():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "site", "digest", "index.html")) as f:
         index = f.read()
-    assert 'action="https://aisharc.com/digest/subscribe"' in index
+    from build.content_digest import FLOW_ORIGIN
+    assert f'action="{FLOW_ORIGIN}/digest/subscribe"' in index
     assert 'name="hp"' in index  # honeypot present
     with open(os.path.join(root, "site", "digest", "homeowners-ask-ai-first.html")) as f:
         article = f.read()
